@@ -50,7 +50,8 @@ export async function sendMetaMessage({
   text,
   imageUrl,
 }: SendMetaMessageOptions): Promise<any> {
-  if (!text && !imageUrl) {
+  const cleanText = text?.trim();
+  if (!cleanText && !imageUrl) {
     throw new Error("sendMetaMessage requires text or an imageUrl");
   }
 
@@ -63,34 +64,41 @@ export async function sendMetaMessage({
     url += `?appsecret_proof=${appSecretProof}`;
   }
 
-  // Messenger's Send API takes either a text message or an attachment —
-  // never both in one call. If both are present, send the image (text
-  // becomes a separate message in the UI, so prefer the image here).
-  const message = imageUrl
-    ? { attachment: { type: "image", payload: { url: imageUrl, is_reusable: true } } }
-    : { text };
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      recipient: { id: recipientPsid },
-      messaging_type: "RESPONSE",
-      message,
-    }),
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    console.error("Meta Graph API Error:", data);
-    throw new Error(data.error?.message || "Failed to send Meta message");
+  // Messenger's Send API accepts either an attachment or text per call; send both in order when present.
+  const payloads: Array<Record<string, unknown>> = [];
+  if (imageUrl) {
+    payloads.push({ attachment: { type: "image", payload: { url: imageUrl, is_reusable: true } } });
+  }
+  if (cleanText) {
+    payloads.push({ text: cleanText });
   }
 
-  return data;
+  let lastData: any;
+  for (const message of payloads) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        recipient: { id: recipientPsid },
+        messaging_type: "RESPONSE",
+        message,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error("Meta Graph API Error:", data);
+      throw new Error(data.error?.message || "Failed to send Meta message");
+    }
+
+    lastData = data;
+  }
+
+  return lastData;
 }
 
 interface MetaUserProfile {
