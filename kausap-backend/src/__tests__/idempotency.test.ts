@@ -7,9 +7,9 @@ function memoryStore(): IdempotencyStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
   return {
     data,
-    async claim(id) {
+    async claim(id, value) {
       if (data.has(id)) return false;
-      data.set(id, "pending");
+      data.set(id, value);
       return true;
     },
     async get(id) {
@@ -69,10 +69,10 @@ const post = (key: string | null, body: object = {}, user = "u1") =>
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("idempotency middleware", () => {
-  it("runs the handler once and replays the response", async () => {
-    const first = await post("key-aaaaaaaa");
+  it("runs the handler once and replays the response regardless of key order", async () => {
+    const first = await post("key-aaaaaaaa", { a: 1, b: 2 });
     await settle();
-    const second = await post("key-aaaaaaaa");
+    const second = await post("key-aaaaaaaa", { b: 2, a: 1 });
     expect(first.status).toBe(201);
     expect(await first.json()).toEqual({ n: 1 });
     expect(second.status).toBe(201);
@@ -84,11 +84,20 @@ describe("idempotency middleware", () => {
   it("answers 409 to a duplicate while the first is still running", async () => {
     const slow = post("key-bbbbbbbb", { slow: true });
     await settle();
-    const dup = await post("key-bbbbbbbb");
+    const dup = await post("key-bbbbbbbb", { slow: true });
     expect(dup.status).toBe(409);
     expect((await dup.json()).code).toBe("IDEMPOTENCY_IN_PROGRESS");
     release();
     expect((await slow).status).toBe(201);
+    expect(runs).toBe(1);
+  });
+
+  it("returns 422 when reusing a key with a different payload", async () => {
+    await post("key-eeeeeeee", { amount: 100 });
+    await settle();
+    const conflict = await post("key-eeeeeeee", { amount: 200 });
+    expect(conflict.status).toBe(422);
+    expect((await conflict.json()).code).toBe("IDEMPOTENCY_KEY_CONFLICT");
     expect(runs).toBe(1);
   });
 

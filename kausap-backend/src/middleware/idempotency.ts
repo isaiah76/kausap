@@ -1,24 +1,39 @@
+import crypto from "crypto";
 import type { Response, NextFunction } from "express";
 import type { AuthRequest } from "./auth.js";
 
 // Lets a client retry a creating request (double click, flaky network) without
 // doing the work twice: the first attempt's response is stored under the
-// client's Idempotency-Key and replayed for repeats.
-// shortcut: the request body is not hashed, so reusing a key with a different
-// body replays the first response; add a body hash if keys ever come from third parties.
+// client's Idempotency-Key (bound to a canonical SHA-256 of the request body)
+// and replayed for repeats.
 
 export interface IdempotencyStore {
-  /** Reserves the id; false if someone already holds it. */
-  claim(id: string, ttlSeconds: number): Promise<boolean>;
+  /** Reserves the id with the pending payload; false if someone already holds it. */
+  claim(id: string, value: string, ttlSeconds: number): Promise<boolean>;
   get(id: string): Promise<string | null>;
   set(id: string, value: string, ttlSeconds: number): Promise<void>;
   del(id: string): Promise<void>;
 }
 
-const PENDING = "pending";
 const PENDING_TTL = 60;
 const RESULT_TTL = 24 * 60 * 60;
 const KEY_FORMAT = /^[\w-]{8,128}$/;
+
+function canonicalStringify(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(",")}]`;
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalStringify(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function hashRequestBody(body: unknown): string {
+  return crypto.createHash("sha256").update(canonicalStringify(body)).digest("hex");
+}
 
 export function createIdempotency(store: IdempotencyStore) {
   return async (req: AuthRequest, res: Response, next: NextFunction): Promise<any> => {
@@ -31,18 +46,37 @@ export function createIdempotency(store: IdempotencyStore) {
     }
 
     const id = `idem:${userId}:${req.method}:${req.baseUrl}${req.path}:${key}`;
+    const bodyHash = hashRequestBody(req.body);
+    const pendingPayload = JSON.stringify({ state: "pending", hash: bodyHash });
 
     try {
-      if (!(await store.claim(id, PENDING_TTL))) {
+      if (!(await store.claim(id, pendingPayload, PENDING_TTL))) {
         const saved = await store.get(id);
-        if (saved === null || saved === PENDING) {
+        if (saved === null || saved === "pending") {
           return res.status(409).json({
             error: "This request is already being processed.",
             code: "IDEMPOTENCY_IN_PROGRESS",
           });
         }
-        const { status, body } = JSON.parse(saved);
-        return res.status(status).set("Idempotent-Replay", "true").json(body);
+        const parsed = JSON.parse(saved) as {
+          state?: string;
+          hash?: string;
+          status?: number;
+          body?: unknown;
+        };
+        if (parsed.hash && parsed.hash !== bodyHash) {
+          return res.status(422).json({
+            error: "Idempotency-Key was already used with a different request payload.",
+            code: "IDEMPOTENCY_KEY_CONFLICT",
+          });
+        }
+        if (parsed.state === "pending" || parsed.status === undefined) {
+          return res.status(409).json({
+            error: "This request is already being processed.",
+            code: "IDEMPOTENCY_IN_PROGRESS",
+          });
+        }
+        return res.status(parsed.status).set("Idempotent-Replay", "true").json(parsed.body);
       }
     } catch (err) {
       // Redis trouble must not block the action; it just loses replay protection.
@@ -61,7 +95,11 @@ export function createIdempotency(store: IdempotencyStore) {
     res.on("close", () => {
       const done = res.statusCode >= 200 && res.statusCode < 300 && body !== undefined;
       const settle = done
-        ? store.set(id, JSON.stringify({ status: res.statusCode, body }), RESULT_TTL)
+        ? store.set(
+            id,
+            JSON.stringify({ state: "done", hash: bodyHash, status: res.statusCode, body }),
+            RESULT_TTL,
+          )
         : store.del(id);
       settle.catch((err) => console.error("Idempotency store error:", err));
     });
@@ -72,9 +110,9 @@ export function createIdempotency(store: IdempotencyStore) {
 
 // Redis is loaded on first use so tests and tooling can import this file without a connection.
 const redisStore: IdempotencyStore = {
-  async claim(id, ttl) {
+  async claim(id, value, ttl) {
     const { redisConnection } = await import("../queues/messageQueue.js");
-    return (await redisConnection.set(id, PENDING, "EX", ttl, "NX")) === "OK";
+    return (await redisConnection.set(id, value, "EX", ttl, "NX")) === "OK";
   },
   async get(id) {
     const { redisConnection } = await import("../queues/messageQueue.js");
