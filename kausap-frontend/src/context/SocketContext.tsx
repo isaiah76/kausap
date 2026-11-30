@@ -49,10 +49,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       s.disconnect();
       socketRef.current = null;
     };
-    // Reconnect only when the logged-in user actually changes, not on every
-    // render of whatever happens to consume this context.
+    // Reconnect when the user or active workspace changes (e.g. accepting a team invite).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.workspaceId]);
 
   return (
     <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>
