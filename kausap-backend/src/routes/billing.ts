@@ -105,19 +105,40 @@ billingRouter.post(
         return res.status(400).json({ error: eligibility.reason });
       }
 
-      const refund = await stripe.refunds.create({
-        payment_intent: eligibility.paymentIntentId,
-        reason: "requested_by_customer",
-      });
-
-      await prisma.workspace.update({
-        where: { id: workspaceId },
+      const claimed = await prisma.workspace.updateMany({
+        where: { id: workspaceId, lastPaymentId: eligibility.paymentIntentId },
         data: {
           plan: "STARTER",
           proExpiresAt: null,
           lastPaymentId: null,
         },
       });
+      if (claimed.count === 0) {
+        return res.status(409).json({ error: "Refund is already being processed." });
+      }
+
+      let refund: Stripe.Refund;
+      try {
+        refund = await stripe.refunds.create(
+          {
+            payment_intent: eligibility.paymentIntentId,
+            reason: "requested_by_customer",
+          },
+          { idempotencyKey: `refund:${eligibility.paymentIntentId}` },
+        );
+      } catch (stripeErr) {
+        await prisma.workspace
+          .update({
+            where: { id: workspaceId },
+            data: {
+              plan: "PRO",
+              proExpiresAt: eligibility.proExpiresAt,
+              lastPaymentId: eligibility.paymentIntentId,
+            },
+          })
+          .catch((e) => console.error("Failed to restore workspace after refund error:", e));
+        throw stripeErr;
+      }
 
       return res.json({
         success: true,

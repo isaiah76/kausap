@@ -11,7 +11,11 @@ export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "", {
 const REFUND_WINDOW_DAYS = 7;
 const MAX_REFUND_MESSAGE_THRESHOLD = 300;
 
-export async function checkRefundEligibility(workspaceId: string) {
+export type RefundEligibility =
+  | { eligible: false; reason: string }
+  | { eligible: true; paymentIntentId: string; proExpiresAt: Date | null };
+
+export async function checkRefundEligibility(workspaceId: string): Promise<RefundEligibility> {
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
   });
@@ -45,6 +49,7 @@ export async function checkRefundEligibility(workspaceId: string) {
   return {
     eligible: true,
     paymentIntentId: workspace.lastPaymentId,
+    proExpiresAt: workspace.proExpiresAt,
   };
 }
 
