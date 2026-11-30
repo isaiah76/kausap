@@ -7,6 +7,7 @@
 </p>
 
 <p>
+  <a href="https://github.com/isaiah76/kausap/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/isaiah76/kausap/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/TypeScript-5.x%20%2F%207.x-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Node.js-20-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 20" />
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 18" />
