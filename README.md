@@ -52,7 +52,7 @@
 
 ## Architecture
 
-The BullMQ worker (`metaWorker`) runs in the same Node process as the Express API. Every knowledge source (file upload, website crawl, or Google Sheet) normalizes to plain text before entering a single chunk, batch-embed, and transactional insert pipeline.
+The BullMQ worker (`metaWorker`) can run in-process for single-node setups or as a dedicated worker (`npm run worker` with `RUN_WORKER=false` on API instances). Socket.IO uses `@socket.io/redis-adapter` (and `@socket.io/redis-emitter` from standalone workers), rate limiters use Redis, and inbox attachments store in S3/R2 (`S3_BUCKET`) or auth-gated local storage. Every knowledge source (file upload, website crawl respecting `robots.txt`, or Google Sheet) normalizes to plain text before entering a single chunk, batch-embed, and transactional insert pipeline.
 
 ```mermaid
 flowchart LR
@@ -88,12 +88,14 @@ flowchart LR
 kausap/
 ├── kausap-backend/
 │   ├── src/
-│   │   ├── server.ts            # Express routers, Socket.IO, worker bootstrap
+│   │   ├── server.ts            # Express routers, Socket.IO, optional worker bootstrap
+│   │   ├── worker.ts            # Standalone BullMQ worker entrypoint (RUN_WORKER=false)
 │   │   ├── routes/              # auth, documents, chat, pages, inbox, workspace, team, billing, webhooks
 │   │   ├── workers/             # metaWorker message pipeline
 │   │   ├── queues/              # BullMQ queue and Redis connection
-│   │   ├── lib/                 # ai, aiConfig, retrieval, extract, crawl, sheet, safeFetch, handoff, limits, stripe, secrets
+│   │   ├── lib/                 # ai, aiConfig, retrieval, extract, crawl, sheet, safeFetch, handoff, limits, storage, stripe, secrets
 │   │   ├── middleware/          # auth, idempotency, rateLimiter
+│   │   ├── types/               # Canonical API contract types
 │   │   └── __tests__/           # Vitest unit and route tests
 │   ├── prisma/                  # Prisma schema and SQL migrations
 │   ├── Dockerfile               # dev and non-root prod targets
@@ -106,7 +108,7 @@ kausap/
 │       ├── context/             # Auth, Socket, Theme, Toast, Confirm providers
 │       ├── hooks/               # Idempotent mutations, debounce, live Socket.IO updaters
 │       ├── lib/                 # apiFetch, Query hooks/keys, optimistic and cache helpers
-│       └── types/               # Hand-written API response types
+│       └── types/               # Re-exported API contract types from kausap-backend
 ├── preview.gif
 ├── GEMINI.md
 ├── CLAUDE.md
@@ -146,7 +148,7 @@ npm install
 npm run dev                      # Vite dev server on https://localhost:5173
 ```
 
-The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plugin-basic-ssl`, required by Facebook Login) and proxies `/api`, `/socket.io`, and `/uploads` to `http://localhost:4000`. Leave `VITE_API_BASE_URL` and `VITE_SOCKET_URL` empty when using the dev proxy.
+The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plugin-basic-ssl`, required by Facebook Login) and proxies `/api` and `/socket.io` to `http://localhost:4000`. Leave `VITE_API_BASE_URL` and `VITE_SOCKET_URL` empty when using the dev proxy.
 
 > **Production deployment:** Because session auth uses an `HttpOnly` `SameSite` cookie, host the frontend and API on the same site (for example `app.example.com` and `api.example.com`, or behind a single reverse proxy).
 
@@ -169,6 +171,8 @@ The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plu
 | `SMTP_*`, `MAIL_FROM`                                 | Verification, password-reset, and login emails (prints to console in dev if unset) |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS`                     | CORS and cookie origin checks                                                      |
 | `PAYMENTS_ENABLED`, `STRIPE_*`                        | Pro billing (`PAYMENTS_ENABLED` defaults to `false`)                               |
+| `RUN_WORKER`, `SOCKET_REDIS_ADAPTER`, `RATE_LIMIT_STORE` | Separate worker toggle, Socket.IO Redis adapter, and Redis rate-limit store        |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_*`       | Optional S3/R2 storage for inbox attachments (falls back to auth-gated local disk) |
 
 #### Frontend (`kausap-frontend/.env`)
 
@@ -186,7 +190,7 @@ The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plu
 ```bash
 # Backend (inside kausap-backend/)
 npx tsc --noEmit                 # Strict typecheck
-npm test                         # Vitest suite (18 files, 144 tests)
+npm test                         # Vitest suite (21 files, 161 tests)
 npm run build && npm start       # Compile and run production build
 docker build --target prod .     # Non-root production container
 
