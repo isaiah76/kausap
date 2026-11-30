@@ -3,7 +3,7 @@ import { requireAuth, AuthRequest } from "../middleware/auth.js";
 import { retrieveRelevantContext } from "../lib/retrieval.js";
 import { generateChatbotReply } from "../lib/ai.js";
 import { getAiConfig } from "../lib/aiConfig.js";
-import { consumeAiMessage, PLAN_CONFIG } from "../lib/limits.js";
+import { consumeAiMessage, refundAiMessage, PLAN_CONFIG } from "../lib/limits.js";
 import { prisma } from "../lib/prisma.js";
 import { chatBurstLimiter, demoLimiter } from "../middleware/rateLimiter.js";
 
@@ -66,15 +66,15 @@ chatRouter.post(
   requireAuth,
   chatBurstLimiter,
   async (req: AuthRequest, res: Response): Promise<any> => {
+    const workspaceId = req.user?.workspaceId;
+    if (!workspaceId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    let quotaConsumed = false;
     try {
       const { message, chatHistory, customPersona, tone, language, answerLength, handoffOffered } =
         req.body;
-
-      const workspaceId = req.user?.workspaceId;
-
-      if (!workspaceId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
 
       if (!message?.trim()) {
         return res.status(400).json({ error: "Message is required" });
@@ -94,6 +94,7 @@ chatRouter.post(
           code: "QUOTA_EXCEEDED",
         });
       }
+      quotaConsumed = true;
 
       // 2. Fetch workspace defaults as fallback
       const workspace = await prisma.workspace.findUnique({
@@ -101,6 +102,9 @@ chatRouter.post(
       });
 
       if (!workspace) {
+        await refundAiMessage(workspaceId).catch((e) =>
+          console.error("Failed to refund AI message:", e),
+        );
         return res.status(404).json({ error: "Workspace not found" });
       }
 
@@ -142,6 +146,11 @@ chatRouter.post(
         remainingQuota: remaining,
       });
     } catch (error) {
+      if (quotaConsumed) {
+        await refundAiMessage(workspaceId).catch((e) =>
+          console.error("Failed to refund AI message:", e),
+        );
+      }
       console.error("Playground Chat Error:", error);
       return res.status(500).json({ error: "Failed to generate response" });
     }
