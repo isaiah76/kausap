@@ -77,6 +77,7 @@ Models: `User`, `AuthToken`, `ProcessedPayment`, `Workspace`, `WorkspaceInvite`,
 - **Never commit secrets or runtime data**: Keep `.env`, `.env.*.local`, `*.pem`, `*.key`, `node_modules/`, `dist/`, and runtime files in `kausap-backend/uploads/` out of git. Only `.env.example` templates belong in version control.
 - **Never bypass security boundaries**: Preserve fail-closed Meta/Stripe webhook signature checks, `safeFetch` SSRF validation, `decryptSecret` usage for page tokens, `isTrustedOrigin` cookie checks, and `tokenVersion` checks.
 - **Verify changes**: After editing either package, run `npx tsc --noEmit` and `npm test` in that package (`kausap-backend/` and/or `kausap-frontend/`).
+- **Git commits**: Commit every logical change separately. Keep commit messages short and direct with no em dashes.
 
 ## Working modes
 

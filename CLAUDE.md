@@ -8,6 +8,10 @@ Kausap = multi-tenant Facebook Messenger chatbot SaaS (RAG over uploaded docs, G
 
 `kausap-backend/.agents|.claude|.cursor/skills` are Prisma-generated skills (`prisma skills sync` postinstall), not project rules.
 
+## Git commits
+
+Commit every logical change separately. Keep commit messages short and direct with no em dashes.
+
 ## Commands
 
 Backend (`kausap-backend/`, Node 20, ESM TypeScript, Express 5, Prisma 7):
