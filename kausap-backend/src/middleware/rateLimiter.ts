@@ -1,8 +1,22 @@
 import rateLimit from "express-rate-limit";
+import { RedisStore, type RedisReply } from "rate-limit-redis";
 import { AuthRequest } from "./auth.js";
+import { redisConnection } from "../queues/messageQueue.js";
+
+function createStore(prefix: string): RedisStore | undefined {
+  if (process.env.NODE_ENV === "test" || process.env.RATE_LIMIT_STORE === "memory") {
+    return undefined;
+  }
+  return new RedisStore({
+    prefix,
+    sendCommand: (command: string, ...args: string[]) =>
+      redisConnection.call(command, ...args) as Promise<RedisReply>,
+  });
+}
 
 // 1. Global API rate limiter
 export const globalLimiter = rateLimit({
+  store: createStore("rl:global:"),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: process.env.NODE_ENV === "production" ? 300 : 10000,
   // Meta and Stripe call from a handful of shared IPs; counting them here
@@ -20,6 +34,7 @@ export const globalLimiter = rateLimit({
 
 // 2. Strict limiter for Authentication
 export const authLimiter = rateLimit({
+  store: createStore("rl:auth:"),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: process.env.NODE_ENV === "production" ? 10 : 200,
   standardHeaders: true,
@@ -32,6 +47,7 @@ export const authLimiter = rateLimit({
 
 // 3. AI / Chat Burst Limiter (with validation flag to allow custom key generator)
 export const chatBurstLimiter = rateLimit({
+  store: createStore("rl:chat:"),
   windowMs: 60 * 1000, // 1 minute
   max: 15,
   standardHeaders: true,
@@ -48,6 +64,7 @@ export const chatBurstLimiter = rateLimit({
 
 // 4. Live Agent Manual Reply Limiter
 export const agentReplyLimiter = rateLimit({
+  store: createStore("rl:agent:"),
   windowMs: 60 * 1000, // 1 minute
   max: 40,
   standardHeaders: true,
@@ -66,6 +83,7 @@ export const agentReplyLimiter = rateLimit({
 // Only failed requests count (bad signatures, enqueue errors), so valid
 // traffic from Meta's shared IPs is never throttled but forged payloads are.
 export const webhookLimiter = rateLimit({
+  store: createStore("rl:webhook:"),
   windowMs: 60 * 1000, // 1 minute
   max: 60,
   skipSuccessfulRequests: true,
@@ -79,6 +97,7 @@ export const webhookLimiter = rateLimit({
 
 // 6. Document Upload Limiter (embedding each upload costs real API calls)
 export const documentUploadLimiter = rateLimit({
+  store: createStore("rl:upload:"),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
   standardHeaders: true,
@@ -95,6 +114,7 @@ export const documentUploadLimiter = rateLimit({
 
 // 7. Public landing-page demo (unauthenticated, costs Gemini calls)
 export const demoLimiter = rateLimit({
+  store: createStore("rl:demo:"),
   windowMs: 60 * 1000, // 1 minute
   max: 5,
   standardHeaders: true,

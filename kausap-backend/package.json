@@ -8,8 +8,10 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "worker": "tsx src/worker.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
     "postinstall": "prisma skills sync || exit 0",
     "test": "vitest run",
     "emails:duplicates": "tsx scripts/duplicate-emails.ts"
@@ -21,6 +23,8 @@
     "@google/genai": "^2.21.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "@socket.io/redis-adapter": "^8.3.0",
+    "@socket.io/redis-emitter": "^5.1.0",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.3.4",
     "cheerio": "^1.2.0",
@@ -37,6 +41,7 @@
     "openai": "^7.65.0",
     "pg": "^8.23.0",
     "prisma": "^7.10.0",
+    "rate-limit-redis": "^6.0.2",
     "socket.io": "^4.8.3",
     "stripe": "^22.6.1"
   },

@@ -15,13 +15,17 @@ import { globalLimiter } from "./middleware/rateLimiter.js";
 import { billingRouter } from "./routes/billing.js";
 import { allowedOrigins } from "./lib/corsOrigins.js";
 
-import "./workers/metaWorker.js";
 import { encryptLegacyPageTokens } from "./lib/secrets.js";
 import { validateAiConfig } from "./lib/aiConfig.js";
 
 validateAiConfig();
 // Also fails startup in production when TOKEN_ENCRYPTION_KEY is missing.
 await encryptLegacyPageTokens();
+
+// Run the BullMQ worker in-process unless RUN_WORKER=false (separate worker.ts process).
+if (process.env.RUN_WORKER !== "false") {
+  await import("./workers/metaWorker.js");
+}
 
 const app = express();
 const PORT = process.env.PORT || 4000;

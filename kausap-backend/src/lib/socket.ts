@@ -1,12 +1,26 @@
 import { Server as HttpServer } from "http";
 import { Server, Socket } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { Emitter } from "@socket.io/redis-emitter";
 import jwt from "jsonwebtoken";
 import { prisma } from "./prisma.js";
 import { JWT_SECRET, TokenPayload } from "./jwt.js";
 import { SESSION_COOKIE, readCookie } from "./session.js";
 import { allowedOrigins } from "./corsOrigins.js";
+import { redisConnection } from "../queues/messageQueue.js";
 
 let io: Server | null = null;
+let redisEmitter: Emitter | null = null;
+
+function getEmitter(): Emitter | null {
+  if (process.env.NODE_ENV === "test" || process.env.SOCKET_REDIS_ADAPTER === "false") {
+    return null;
+  }
+  if (!redisEmitter) {
+    redisEmitter = new Emitter(redisConnection);
+  }
+  return redisEmitter;
+}
 
 export function initSocket(httpServer: HttpServer) {
   io = new Server(httpServer, {
@@ -15,6 +29,14 @@ export function initSocket(httpServer: HttpServer) {
       credentials: true,
     },
   });
+
+  if (process.env.NODE_ENV !== "test" && process.env.SOCKET_REDIS_ADAPTER !== "false") {
+    const pubClient = redisConnection.duplicate();
+    const subClient = redisConnection.duplicate();
+    pubClient.on("error", (err) => console.error("[Socket.IO Redis Pub]", err));
+    subClient.on("error", (err) => console.error("[Socket.IO Redis Sub]", err));
+    io.adapter(createAdapter(pubClient, subClient));
+  }
 
   // Authenticate socket connections using JWT
   io.use(async (socket: Socket, next) => {
@@ -120,10 +142,12 @@ export function emitToPageAndWorkspace(
   event: string,
   data: any,
 ) {
-  io?.to(`page:${pageId}`).to(`workspace:${workspaceId}`).emit(event, data);
+  const target = io ?? getEmitter();
+  target?.to(`page:${pageId}`).to(`workspace:${workspaceId}`).emit(event, data);
 }
 
 /** Kicks a user's live sockets, e.g. after removal from a workspace. */
 export function disconnectUserSockets(userId: string) {
-  io?.in(`user:${userId}`).disconnectSockets(true);
+  const target = io ?? getEmitter();
+  target?.in(`user:${userId}`).disconnectSockets(true);
 }
