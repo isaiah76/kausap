@@ -7,6 +7,7 @@ import { disconnectUserSockets } from "../lib/socket.js";
 import { authLimiter } from "../middleware/rateLimiter.js";
 import { startSession } from "../lib/session.js";
 import { idempotent } from "../middleware/idempotency.js";
+import { publicUser } from "./auth.js";
 
 export const teamRouter = Router();
 
@@ -73,7 +74,7 @@ teamRouter.post(
       }
 
       const existingMember = await prisma.user.findFirst({
-        where: { workspaceId, email: cleanEmail },
+        where: { workspaceId, email: { equals: cleanEmail, mode: "insensitive" } },
       });
       if (existingMember) {
         return res.status(409).json({ error: "This person is already on your team." });
@@ -234,15 +235,7 @@ teamRouter.post(
       startSession(res, updatedUser);
 
       return res.json({
-        user: {
-          id: updatedUser.id,
-          name: updatedUser.name,
-          email: updatedUser.email,
-          workspaceId: updatedUser.workspaceId,
-          role: updatedUser.role,
-          hasPassword: updatedUser.passwordHash !== null,
-          emailVerified: true,
-        },
+        user: publicUser(updatedUser),
       });
     } catch (error) {
       console.error("Accept invite error:", error);

@@ -40,7 +40,7 @@ function passwordProblem(password: unknown): string | null {
 }
 
 // Never returns passwordHash: the client only learns whether one exists.
-function publicUser(user: {
+export function publicUser(user: {
   id: string;
   name: string;
   email: string;
