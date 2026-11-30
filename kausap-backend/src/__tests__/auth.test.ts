@@ -13,7 +13,14 @@ const prisma = vi.hoisted(() => ({
   connectedPage: { findUnique: vi.fn() },
   $transaction: vi.fn(),
 }));
-const meta = vi.hoisted(() => ({ isTokenForThisApp: vi.fn() }));
+const meta = vi.hoisted(() => ({
+  isTokenForThisApp: vi.fn(),
+  subscribePage: vi.fn(),
+  savePage: vi.fn(),
+}));
+const limits = vi.hoisted(() => ({
+  getActiveWorkspacePlan: vi.fn(),
+}));
 const tokens = vi.hoisted(() => ({
   consumeToken: vi.fn(),
   sendVerificationEmail: vi.fn().mockResolvedValue(undefined),
@@ -22,11 +29,18 @@ const tokens = vi.hoisted(() => ({
 }));
 vi.mock("../lib/prisma.js", () => ({ prisma }));
 vi.mock("../lib/authTokens.js", () => tokens);
+vi.mock("../lib/limits.js", () => ({
+  PLAN_CONFIG: {
+    STARTER: { allowSocialConnections: false },
+    PRO: { allowSocialConnections: true },
+  },
+  getActiveWorkspacePlan: limits.getActiveWorkspacePlan,
+}));
 vi.mock("../lib/meta.js", () => ({
   exchangeForLongLivedToken: async (t: string) => t,
   isTokenForThisApp: meta.isTokenForThisApp,
-  subscribePage: vi.fn(),
-  savePage: vi.fn(),
+  subscribePage: meta.subscribePage,
+  savePage: meta.savePage,
 }));
 vi.mock("../middleware/rateLimiter.js", () => ({ authLimiter: (_q: any, _s: any, n: any) => n() }));
 vi.mock("../middleware/auth.js", () => ({
@@ -51,6 +65,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   vi.clearAllMocks();
   meta.isTokenForThisApp.mockResolvedValue(true);
+  limits.getActiveWorkspacePlan.mockResolvedValue({ plan: "STARTER" });
   prisma.$transaction.mockImplementation(async (fn: any) => fn(prisma));
 });
 
@@ -282,12 +297,12 @@ describe("facebook sign-in", () => {
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  const stubFacebook = (profile: object) =>
+  const stubFacebook = (profile: object, accounts: object[] = []) =>
     vi.stubGlobal(
       "fetch",
       ((url: string, init?: any) => {
         if (String(url).startsWith("https://graph.facebook.com")) {
-          const body = String(url).includes("/me/accounts") ? { data: [] } : profile;
+          const body = String(url).includes("/me/accounts") ? { data: accounts } : profile;
           return Promise.resolve({ ok: true, json: async () => body });
         }
         return realFetch(url, init);
@@ -339,5 +354,37 @@ describe("facebook sign-in", () => {
     expect(data.emailVerifiedAt).toBeNull();
     expect(data.email).toBe("fb_fb2@kausap.ai");
     expect(res.body.user.hasPassword).toBe(false);
+  });
+
+  it("does not subscribe or save pages for STARTER or expired PRO, and subscribes only eligible PRO pages", async () => {
+    const pages = [
+      { id: "p_other", name: "Other", access_token: "tok1" },
+      { id: "p_new", name: "Mine", access_token: "tok2" },
+    ];
+    stubFacebook({ id: "fb1", name: "Ana", email: "ana@x.co" }, pages);
+    prisma.user.findUnique.mockResolvedValue({ ...user({ facebookId: "fb1" }), workspace: { plan: "PRO" } });
+    prisma.connectedPage.findUnique
+      .mockResolvedValueOnce({ workspaceId: "w_other" })
+      .mockResolvedValueOnce(null);
+    limits.getActiveWorkspacePlan.mockResolvedValueOnce({ plan: "STARTER" });
+
+    const starterRes = await post("/facebook", { accessToken: "t" });
+    expect(starterRes.status).toBe(200);
+    expect(meta.subscribePage).not.toHaveBeenCalled();
+    expect(meta.savePage).not.toHaveBeenCalled();
+
+    prisma.connectedPage.findUnique
+      .mockResolvedValueOnce({ workspaceId: "w_other" })
+      .mockResolvedValueOnce(null);
+    limits.getActiveWorkspacePlan.mockResolvedValueOnce({ plan: "PRO" });
+    meta.savePage.mockResolvedValue({ id: "cp1", pageId: "p_new", pageName: "Mine" });
+
+    const proRes = await post("/facebook", { accessToken: "t" });
+    vi.stubGlobal("fetch", realFetch);
+
+    expect(proRes.status).toBe(200);
+    expect(meta.subscribePage).toHaveBeenCalledTimes(1);
+    expect(meta.subscribePage).toHaveBeenCalledWith("p_new", "tok2");
+    expect(meta.savePage).toHaveBeenCalledTimes(1);
   });
 });

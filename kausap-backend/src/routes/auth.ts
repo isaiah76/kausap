@@ -7,6 +7,7 @@ import { authLimiter } from "../middleware/rateLimiter.js";
 import { requireAuth, AuthRequest } from "../middleware/auth.js";
 import { exchangeForLongLivedToken, isTokenForThisApp, subscribePage, savePage } from "../lib/meta.js";
 import { startSession, endSession } from "../lib/session.js";
+import { getActiveWorkspacePlan, PLAN_CONFIG } from "../lib/limits.js";
 import { EMAIL_REGEX, normalizeEmail } from "../lib/email.js";
 import {
   consumeToken,
@@ -178,40 +179,42 @@ authRouter.post("/facebook", authLimiter, async (req: Request, res: Response): P
           : null;
       const accountsData = accountsRes ? await accountsRes.json() : null;
 
-      if (accountsData?.data && Array.isArray(accountsData.data)) {
+      if (accountsData?.data && Array.isArray(accountsData.data) && accountsData.data.length > 0) {
+        const { plan } = await getActiveWorkspacePlan(user.workspaceId);
+        const allowConnect = PLAN_CONFIG[plan].allowSocialConnections;
+
         for (const p of accountsData.data) {
           const pageId = p.id;
           const pageName = p.name;
           const pageAccessToken = p.access_token;
 
-          if (pageId && pageAccessToken) {
-            await subscribePage(pageId, pageAccessToken);
+          if (!pageId || !pageAccessToken) continue;
 
-            const existingPage = await prisma.connectedPage.findUnique({
-              where: { pageId },
-              select: { workspaceId: true },
-            });
+          const existingPage = await prisma.connectedPage.findUnique({
+            where: { pageId },
+            select: { workspaceId: true },
+          });
 
-            if (existingPage && existingPage.workspaceId !== user.workspaceId) {
-              console.log(
-                `[auth] Page ${pageId} is already connected to workspace ${existingPage.workspaceId}, skipping.`,
-              );
-              continue;
-            }
-
-            if (!existingPage && user.workspace.plan !== "PRO") {
-              continue;
-            }
-
-            connectedPages.push(
-              await savePage({
-                workspaceId: user.workspaceId,
-                pageId,
-                pageName,
-                accessToken: pageAccessToken,
-              }),
+          if (existingPage && existingPage.workspaceId !== user.workspaceId) {
+            console.log(
+              `[auth] Page ${pageId} is already connected to workspace ${existingPage.workspaceId}, skipping.`,
             );
+            continue;
           }
+
+          if (!existingPage && !allowConnect) {
+            continue;
+          }
+
+          await subscribePage(pageId, pageAccessToken);
+          connectedPages.push(
+            await savePage({
+              workspaceId: user.workspaceId,
+              pageId,
+              pageName,
+              accessToken: pageAccessToken,
+            }),
+          );
         }
       }
     } catch (pageErr) {
