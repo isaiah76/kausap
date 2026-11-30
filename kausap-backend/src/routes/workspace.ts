@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { requireAuth, requireOwner, AuthRequest } from "../middleware/auth.js";
 import { getActiveWorkspacePlan, PLAN_CONFIG } from "../lib/limits.js";
 import { prisma } from "../lib/prisma.js";
+import type { AgentProfile, Usage } from "../types/api.js";
 
 export const workspaceRouter = Router();
 
@@ -23,10 +24,12 @@ workspaceRouter.get(
         daysRemaining,
         messagesUsed: workspace.messagesUsed,
         messageLimit: config.maxMonthlyMessages,
-        cycleStartDate: workspace.cycleStartDate,
-        proExpiresAt: workspace.proExpiresAt,
+        cycleStartDate: new Date(workspace.cycleStartDate).toISOString(),
+        proExpiresAt: workspace.proExpiresAt
+          ? new Date(workspace.proExpiresAt).toISOString()
+          : null,
         paymentsEnabled: process.env.PAYMENTS_ENABLED === "true",
-      });
+      } satisfies Usage);
     } catch (error) {
       console.error("Workspace Usage Error:", error);
       return res.status(500).json({ error: "Failed to fetch workspace usage" });
@@ -56,7 +59,7 @@ workspaceRouter.get(
         tone: workspace.agentTone || "friendly",
         answerLength: workspace.agentAnswerLength || "concise",
         handoffEnabled: workspace.agentHandoffEnabled,
-      });
+      } satisfies AgentProfile);
     } catch (error) {
       console.error("Workspace GET Agent Error:", error);
       return res.status(500).json({ error: "Failed to fetch agent profile" });
@@ -96,7 +99,7 @@ workspaceRouter.put(
         tone: updated.agentTone,
         answerLength: updated.agentAnswerLength,
         handoffEnabled: updated.agentHandoffEnabled,
-      });
+      } satisfies AgentProfile);
     } catch (error) {
       console.error("Workspace PUT Agent Error:", error);
       return res.status(500).json({ error: "Failed to update agent profile" });

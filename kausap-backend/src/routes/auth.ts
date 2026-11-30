@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "../lib/prisma.js";
+import type { User, WorkspaceRole } from "../types/api.js";
 import { authLimiter } from "../middleware/rateLimiter.js";
 import { requireAuth, AuthRequest } from "../middleware/auth.js";
 import { exchangeForLongLivedToken, isTokenForThisApp, subscribePage, savePage } from "../lib/meta.js";
@@ -43,11 +44,11 @@ function publicUser(user: {
   name: string;
   email: string;
   workspaceId: string;
-  role: string;
+  role: WorkspaceRole;
   facebookId: string | null;
   passwordHash: string | null;
   emailVerifiedAt: Date | null;
-}) {
+}): User {
   return {
     id: user.id,
     name: user.name,
