@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { formatMessageTime } from "./inboxUtils";
+import { resolveAssetUrl } from "../../../lib/api";
 import type { Message } from "../../../types/api";
 
 interface MessageBubbleProps {
@@ -35,22 +36,25 @@ export const MessageBubble = memo(function MessageBubble({ message: m, firstUnre
 
       <div className={`dash-msg-wrap ${senderClass(m)}`} style={{ opacity: m.pending ? 0.6 : 1 }}>
         <div className="dash-msg-bubble">
-          {m.attachmentUrl && (
-            <img
-              src={m.attachmentUrl}
-              alt="Attachment"
-              loading="lazy"
-              style={{
-                display: "block",
-                maxWidth: "240px",
-                maxHeight: "240px",
-                borderRadius: "10px",
-                marginBottom: m.text ? "0.4rem" : 0,
-                cursor: "pointer",
-              }}
-              onClick={() => window.open(m.attachmentUrl!, "_blank", "noopener,noreferrer")}
-            />
-          )}
+          {m.attachmentUrl && (() => {
+            const attachmentSrc = resolveAssetUrl(m.attachmentUrl);
+            return (
+              <img
+                src={attachmentSrc}
+                alt="Attachment"
+                loading="lazy"
+                style={{
+                  display: "block",
+                  maxWidth: "240px",
+                  maxHeight: "240px",
+                  borderRadius: "10px",
+                  marginBottom: m.text ? "0.4rem" : 0,
+                  cursor: "pointer",
+                }}
+                onClick={() => window.open(attachmentSrc, "_blank", "noopener,noreferrer")}
+              />
+            );
+          })()}
           {m.text && <span>{m.text}</span>}
         </div>
 

@@ -1,6 +1,10 @@
 const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || "";
 const API_BASE = BACKEND_URL ? `${BACKEND_URL}/api` : "/api";
 
+export function resolveAssetUrl(url: string): string {
+  return url.startsWith("/") && BACKEND_URL ? `${BACKEND_URL}${url}` : url;
+}
+
 // The session is an HttpOnly cookie the browser attaches itself. A token left in
 // localStorage by an older version is still sent until the user logs out.
 // Bumped on every login so a slow request from the previous session can't

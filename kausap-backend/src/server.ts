@@ -1,6 +1,5 @@
 import "dotenv/config";
 import http from "http";
-import path from "path";
 import express from "express";
 import cors from "cors";
 import { authRouter } from "./routes/auth.js";
@@ -31,17 +30,6 @@ const PORT = process.env.PORT || 4000;
 app.set("trust proxy", 1);
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
-
-// Images an agent sends from the Live Inbox are saved to disk (see
-// routes/inbox.ts) and served from here — Messenger's Send API needs a
-// publicly reachable URL for the image, and the dashboard uses the same
-// URL to display it in the thread.
-app.use(
-  "/uploads",
-  express.static(path.join(process.cwd(), "uploads"), {
-    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
-  }),
-);
 
 // Apply global rate limiting across all routes
 app.use(globalLimiter);

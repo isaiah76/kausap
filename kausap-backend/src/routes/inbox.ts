@@ -1,8 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
-import crypto from "crypto";
 import path from "path";
-import fs from "fs";
 import { requireAuth, AuthRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
 import { sendMetaMessage } from "../lib/meta.js";
@@ -10,6 +8,15 @@ import { decryptSecret } from "../lib/secrets.js";
 import { emitToPageAndWorkspace } from "../lib/socket.js";
 import { agentReplyLimiter } from "../middleware/rateLimiter.js";
 import { idempotent } from "../middleware/idempotency.js";
+import {
+  deleteInboxAttachment,
+  getMetaAttachmentUrl,
+  isAllowedImageMime,
+  isValidAttachmentFilename,
+  readInboxAttachment,
+  saveInboxAttachment,
+  verifyAttachmentSignature,
+} from "../lib/storage.js";
 
 export const inboxRouter = Router();
 
@@ -23,28 +30,11 @@ function parseCursor(value: unknown): Date | undefined | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const UPLOAD_DIR = path.join(process.cwd(), "uploads", "inbox");
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
-// The extension comes from this list, never from the client's file name,
-// so an upload can't be served back as HTML or SVG.
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/gif": ".gif",
-  "image/webp": ".webp",
-};
-
 const imageUpload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
-    filename: (_req, file, cb) => {
-      cb(null, `${crypto.randomUUID()}${IMAGE_EXTENSIONS[file.mimetype]}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype in IMAGE_EXTENSIONS) {
+    if (isAllowedImageMime(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error("Only JPG, PNG, GIF or WebP images are supported"));
@@ -64,6 +54,66 @@ const uploadImage = (req: Request, res: Response, next: NextFunction) =>
         : (err as Error).message;
     res.status(400).json({ error: message });
   });
+
+interface AttachmentRequest extends AuthRequest {
+  signedAttachment?: boolean;
+}
+
+// Signed URLs expire in 5 minutes for Meta Send API; dashboard reads require session auth.
+function authorizeAttachment(req: AttachmentRequest, res: Response, next: NextFunction): any {
+  const { filename } = req.params as { filename: string };
+  if (!isValidAttachmentFilename(filename)) {
+    return res.status(400).json({ error: "Invalid attachment filename" });
+  }
+  if (req.query.exp !== undefined || req.query.sig !== undefined) {
+    if (
+      verifyAttachmentSignature(
+        filename,
+        String(req.query.exp ?? ""),
+        String(req.query.sig ?? ""),
+      )
+    ) {
+      req.signedAttachment = true;
+      return next();
+    }
+    return res.status(403).json({ error: "Invalid or expired attachment link" });
+  }
+  return requireAuth(req, res, next);
+}
+
+inboxRouter.get(
+  "/attachments/:filename",
+  authorizeAttachment,
+  async (req: AttachmentRequest, res: Response): Promise<any> => {
+    try {
+      const { filename } = req.params as { filename: string };
+      if (!req.signedAttachment) {
+        const workspaceId = req.user?.workspaceId;
+        if (!workspaceId) return res.status(401).json({ error: "Unauthorized" });
+
+        const match = await prisma.message.findFirst({
+          where: {
+            attachmentUrl: `/api/inbox/attachments/${filename}`,
+            session: { workspaceId },
+          },
+          select: { id: true },
+        });
+        if (!match) return res.status(404).json({ error: "Attachment not found" });
+      }
+
+      const file = await readInboxAttachment(filename);
+      if (!file) return res.status(404).json({ error: "Attachment not found" });
+
+      res.setHeader("Content-Type", file.contentType);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, max-age=300");
+      file.stream.pipe(res);
+    } catch (error) {
+      console.error("Read Attachment Error:", error);
+      return res.status(500).json({ error: "Failed to load attachment" });
+    }
+  },
+);
 
 // Fetch all conversations for all pages connected to this workspace
 inboxRouter.get("/sessions", requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
@@ -221,23 +271,39 @@ inboxRouter.post(
 
       if (!session) return res.status(404).json({ error: "Session not found" });
 
-      const imageUrl = req.file
-        ? `${req.protocol}://${req.get("host")}/uploads/inbox/${req.file.filename}`
-        : undefined;
+      let savedAttachment: { filename: string; appUrl: string } | null = null;
+      let metaImageUrl: string | undefined;
 
-      await sendMetaMessage({
-        pageAccessToken: decryptSecret(session.page.accessToken),
-        recipientPsid: session.psid,
-        text: text || undefined,
-        imageUrl,
-      });
+      if (req.file) {
+        try {
+          savedAttachment = await saveInboxAttachment(req.file.buffer, req.file.mimetype);
+        } catch (err) {
+          return res.status(400).json({ error: (err as Error).message });
+        }
+        const origin = `${req.protocol}://${req.get("host")}`;
+        metaImageUrl = await getMetaAttachmentUrl(savedAttachment.filename, origin);
+      }
+
+      try {
+        await sendMetaMessage({
+          pageAccessToken: decryptSecret(session.page.accessToken),
+          recipientPsid: session.psid,
+          text: text || undefined,
+          imageUrl: metaImageUrl,
+        });
+      } catch (sendErr) {
+        if (savedAttachment) {
+          await deleteInboxAttachment(savedAttachment.filename).catch(() => {});
+        }
+        throw sendErr;
+      }
 
       const savedMessage = await prisma.message.create({
         data: {
           sessionId: session.id,
           sender: "HUMAN_AGENT",
           text,
-          attachmentUrl: imageUrl || null,
+          attachmentUrl: savedAttachment?.appUrl || null,
         },
       });
 
@@ -278,7 +344,13 @@ inboxRouter.delete(
       if (!session) return res.status(404).json({ error: "Session not found" });
 
       const attachments = await prisma.message.findMany({
-        where: { sessionId, attachmentUrl: { contains: "/uploads/inbox/" } },
+        where: {
+          sessionId,
+          OR: [
+            { attachmentUrl: { contains: "/api/inbox/attachments/" } },
+            { attachmentUrl: { contains: "/uploads/inbox/" } },
+          ],
+        },
         select: { attachmentUrl: true },
       });
 
@@ -287,9 +359,8 @@ inboxRouter.delete(
       });
 
       for (const { attachmentUrl } of attachments) {
-        fs.promises
-          .unlink(path.join(UPLOAD_DIR, path.basename(attachmentUrl!.split("?")[0])))
-          .catch(() => {});
+        const filename = path.basename(attachmentUrl!.split("?")[0]);
+        deleteInboxAttachment(filename).catch(() => {});
       }
 
       return res.json({ success: true });

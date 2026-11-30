@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
 import express from "express";
 import type { Server } from "http";
+import crypto from "crypto";
 
 vi.hoisted(() => {
   process.env.JWT_SECRET = "test-secret";
@@ -8,19 +9,42 @@ vi.hoisted(() => {
 
 const prisma = vi.hoisted(() => ({
   chatSession: { findMany: vi.fn(), findFirst: vi.fn() },
+  message: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
 }));
+const storageMocks = vi.hoisted(() => ({
+  saveInboxAttachment: vi.fn(),
+  getMetaAttachmentUrl: vi.fn(),
+  readInboxAttachment: vi.fn(),
+  deleteInboxAttachment: vi.fn(),
+}));
+
 vi.mock("../lib/prisma.js", () => ({ prisma }));
 vi.mock("../lib/meta.js", () => ({ sendMetaMessage: vi.fn() }));
 vi.mock("../lib/socket.js", () => ({ emitToPageAndWorkspace: vi.fn() }));
 vi.mock("../middleware/rateLimiter.js", () => ({ agentReplyLimiter: (_q: any, _s: any, n: any) => n() }));
 vi.mock("../middleware/auth.js", () => ({
-  requireAuth: (req: any, _s: any, next: any) => {
+  requireAuth: (req: any, res: any, next: any) => {
+    if (req.header("x-unauth")) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
     req.user = { userId: "u1", workspaceId: "w1", role: "OWNER" };
     next();
   },
 }));
+vi.mock("../lib/storage.js", async () => {
+  const actual = await vi.importActual<typeof import("../lib/storage.js")>("../lib/storage.js");
+  return {
+    ...actual,
+    saveInboxAttachment: storageMocks.saveInboxAttachment,
+    getMetaAttachmentUrl: storageMocks.getMetaAttachmentUrl,
+    readInboxAttachment: storageMocks.readInboxAttachment,
+    deleteInboxAttachment: storageMocks.deleteInboxAttachment,
+  };
+});
 
+import { Readable } from "stream";
 import { inboxRouter, SESSIONS_PAGE_SIZE, MESSAGES_PAGE_SIZE } from "../routes/inbox.js";
+import { signAttachmentToken } from "../lib/storage.js";
 
 let server: Server;
 let base: string;
@@ -98,5 +122,49 @@ describe("inbox image upload errors", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
     const body = await res.json();
     expect(body.error).toMatch(/5MB/);
+  });
+});
+
+describe("inbox attachments", () => {
+  const filename = `${crypto.randomUUID()}.png`;
+
+  it("rejects invalid filenames with 400", async () => {
+    expect((await fetch(`${base}/attachments/bad-name.png`)).status).toBe(400);
+  });
+
+  it("enforces auth and workspace ownership for unsigned requests", async () => {
+    expect(
+      (await fetch(`${base}/attachments/${filename}`, { headers: { "x-unauth": "1" } })).status,
+    ).toBe(401);
+
+    prisma.message.findFirst.mockResolvedValue(null);
+    expect((await fetch(`${base}/attachments/${filename}`)).status).toBe(404);
+
+    prisma.message.findFirst.mockResolvedValue({ id: "m1" });
+    storageMocks.readInboxAttachment.mockResolvedValue({
+      stream: Readable.from(Buffer.from("img")),
+      contentType: "image/png",
+    });
+    const ok = await fetch(`${base}/attachments/${filename}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+  });
+
+  it("allows valid HMAC signatures without session auth and rejects bad signatures", async () => {
+    const { exp, sig } = signAttachmentToken(filename, 300);
+    storageMocks.readInboxAttachment.mockResolvedValue({
+      stream: Readable.from(Buffer.from("img")),
+      contentType: "image/png",
+    });
+
+    const ok = await fetch(`${base}/attachments/${filename}?exp=${exp}&sig=${sig}`, {
+      headers: { "x-unauth": "1" },
+    });
+    expect(ok.status).toBe(200);
+
+    const bad = await fetch(`${base}/attachments/${filename}?exp=${exp}&sig=${"0".repeat(64)}`, {
+      headers: { "x-unauth": "1" },
+    });
+    expect(bad.status).toBe(403);
   });
 });
