@@ -67,7 +67,7 @@ export interface RobotsRules {
 }
 
 /** Parses Allow/Disallow rules for userAgent (falling back to "*"). */
-export function parseRobotsTxt(content: string, userAgent = "Kausap"): RobotsRules {
+export function parseRobotsTxt(content: string, userAgent = "KausapBot"): RobotsRules {
   const target = userAgent.toLowerCase();
   const specific: RobotsRules = { allow: [], disallow: [] };
   const wildcard: RobotsRules = { allow: [], disallow: [] };
@@ -90,7 +90,7 @@ export function parseRobotsTxt(content: string, userAgent = "Kausap"): RobotsRul
         seenRule = false;
       }
       const ua = value.toLowerCase();
-      if (ua === target) {
+      if (ua === target || (target === "kausapbot" && ua === "kausap")) {
         hasSpecific = true;
         activeTargets.push("specific");
       } else if (ua === "*") {

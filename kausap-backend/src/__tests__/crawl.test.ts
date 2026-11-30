@@ -49,7 +49,10 @@ describe("discoverLinks", () => {
 });
 
 describe("robots.txt parsing", () => {
-  it("prefers Kausap user-agent group and uses longest prefix match", () => {
+  it("prefers KausapBot/Kausap user-agent group and uses longest prefix match", () => {
+    const botRules = parseRobotsTxt(`User-agent: *\nAllow: /\n\nUser-agent: KausapBot\nDisallow: /\n`);
+    expect(isAllowedByRobots("/menu", botRules)).toBe(false);
+
     const rules = parseRobotsTxt(
       `User-agent: *\nDisallow: /admin\nAllow: /admin/public\n\nUser-agent: Kausap\nDisallow: /private\n`,
     );
