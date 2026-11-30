@@ -58,7 +58,7 @@ const uploadFile = (req: Request, res: Response, next: NextFunction) =>
 
 export const documentRouter = Router();
 
-// Inserts pre-embedded chunks; callers run it inside a transaction.
+// Inserts pre-embedded chunks in one SQL statement; callers run it inside a transaction.
 async function insertChunks(
   tx: Prisma.TransactionClient,
   workspaceId: string,
@@ -66,26 +66,27 @@ async function insertChunks(
   chunks: string[],
   vectors: number[][],
 ) {
-  for (let i = 0; i < chunks.length; i++) {
-    const vectorString = `[${vectors[i].join(",")}]`;
-    await tx.$executeRaw`
-      INSERT INTO "DocumentChunk" ("id", "workspaceId", "documentId", "content", "embedding", "createdAt")
-      VALUES (gen_random_uuid(), ${workspaceId}, ${documentId}, ${chunks[i]}, ${vectorString}::vector, NOW());
-    `;
-  }
+  if (chunks.length === 0) return;
+  const vectorStrings = vectors.map((v) => `[${v.join(",")}]`);
+  await tx.$executeRaw`
+    INSERT INTO "DocumentChunk" ("id", "workspaceId", "documentId", "content", "embedding", "createdAt")
+    SELECT gen_random_uuid(), ${workspaceId}, ${documentId}, t.content, t.embedding::vector, NOW()
+    FROM unnest(${chunks}::text[], ${vectorStrings}::text[]) AS t(content, embedding);
+  `;
 }
 
 async function assertRoomForDocument(workspaceId: string) {
   const { plan } = await getActiveWorkspacePlan(workspaceId);
-  const maxDocuments = PLAN_CONFIG[plan].maxDocuments;
+  const { maxDocuments, name: planName } = PLAN_CONFIG[plan];
 
   if ((await prisma.document.count({ where: { workspaceId } })) >= maxDocuments) {
     throw new InputError(
-      `You've reached the ${maxDocuments}-document limit for the ${PLAN_CONFIG[plan].name} plan. Delete a document or upgrade to add more.`,
+      `You've reached the ${maxDocuments}-document limit for the ${planName} plan. Delete a document or upgrade to add more.`,
       403,
       "DOCUMENT_LIMIT_REACHED",
     );
   }
+  return { maxDocuments, planName };
 }
 
 function chunksFor(text: string): string[] {
@@ -103,12 +104,25 @@ function chunksFor(text: string): string[] {
 
 type DocumentData = Omit<Prisma.DocumentUncheckedCreateInput, "workspaceId" | "content">;
 
-/** Chunks and embeds first, so a Gemini failure leaves no half-built document. */
-async function createDocument(workspaceId: string, text: string, data: DocumentData) {
+/** Chunks and embeds first, then locks workspace row to enforce cap atomically. */
+async function createDocument(
+  workspaceId: string,
+  text: string,
+  data: DocumentData,
+  limit: { maxDocuments: number; planName: string },
+) {
   const chunks = chunksFor(text);
   const vectors = await getEmbeddings(chunks);
 
   const doc = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Workspace" WHERE "id" = ${workspaceId} FOR UPDATE`;
+    if ((await tx.document.count({ where: { workspaceId } })) >= limit.maxDocuments) {
+      throw new InputError(
+        `You've reached the ${limit.maxDocuments}-document limit for the ${limit.planName} plan. Delete a document or upgrade to add more.`,
+        403,
+        "DOCUMENT_LIMIT_REACHED",
+      );
+    }
     const created = await tx.document.create({ data: { ...data, workspaceId, content: text } });
     await insertChunks(tx, workspaceId, created.id, chunks, vectors);
     return created;
@@ -176,7 +190,7 @@ documentRouter.post(
 
       if (!file) return res.status(400).json({ error: "No file provided" });
 
-      await assertRoomForDocument(workspaceId);
+      const limit = await assertRoomForDocument(workspaceId);
 
       let text: string;
       try {
@@ -185,11 +199,16 @@ documentRouter.post(
         throw new InputError((err as Error).message);
       }
 
-      const { doc, chunksIndexed } = await createDocument(workspaceId, text, {
-        fileName: file.originalname,
-        fileType: file.originalname.split(".").pop()?.toLowerCase() || "txt",
-        fileSize: file.size,
-      });
+      const { doc, chunksIndexed } = await createDocument(
+        workspaceId,
+        text,
+        {
+          fileName: file.originalname,
+          fileType: file.originalname.split(".").pop()?.toLowerCase() || "txt",
+          fileSize: file.size,
+        },
+        limit,
+      );
 
       return res
         .status(201)
@@ -212,19 +231,24 @@ documentRouter.post(
       const { url, crawl } = req.body;
       if (typeof url !== "string" || !url.trim()) throw new InputError("A URL is required.");
 
-      await assertRoomForDocument(workspaceId);
+      const limit = await assertRoomForDocument(workspaceId);
 
       const { text } = await fromLink(() => importWebsite(url.trim(), { crawl: crawl === true }));
 
-      const { doc, chunksIndexed } = await createDocument(workspaceId, text, {
-        fileName: labelFor(url.trim()),
-        fileType: "url",
-        fileSize: byteLength(text),
-        sourceType: "URL",
-        sourceUrl: url.trim(),
-        sourceCrawl: crawl === true,
-        lastSyncedAt: new Date(),
-      });
+      const { doc, chunksIndexed } = await createDocument(
+        workspaceId,
+        text,
+        {
+          fileName: labelFor(url.trim()),
+          fileType: "url",
+          fileSize: byteLength(text),
+          sourceType: "URL",
+          sourceUrl: url.trim(),
+          sourceCrawl: crawl === true,
+          lastSyncedAt: new Date(),
+        },
+        limit,
+      );
 
       return res
         .status(201)
@@ -247,18 +271,23 @@ documentRouter.post(
       const { url } = req.body;
       if (typeof url !== "string" || !url.trim()) throw new InputError("A sheet link is required.");
 
-      await assertRoomForDocument(workspaceId);
+      const limit = await assertRoomForDocument(workspaceId);
 
       const text = await fromLink(() => fetchSheetText(url.trim()));
 
-      const { doc, chunksIndexed } = await createDocument(workspaceId, text, {
-        fileName: new URL(url.trim()).hostname === "docs.google.com" ? "Google Sheet" : labelFor(url.trim()),
-        fileType: "sheet",
-        fileSize: byteLength(text),
-        sourceType: "SHEET",
-        sourceUrl: url.trim(),
-        lastSyncedAt: new Date(),
-      });
+      const { doc, chunksIndexed } = await createDocument(
+        workspaceId,
+        text,
+        {
+          fileName: new URL(url.trim()).hostname === "docs.google.com" ? "Google Sheet" : labelFor(url.trim()),
+          fileType: "sheet",
+          fileSize: byteLength(text),
+          sourceType: "SHEET",
+          sourceUrl: url.trim(),
+          lastSyncedAt: new Date(),
+        },
+        limit,
+      );
 
       return res
         .status(201)

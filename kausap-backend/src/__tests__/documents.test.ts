@@ -11,6 +11,7 @@ const prisma = vi.hoisted(() => {
     document: { count: vi.fn(), create: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
     documentChunk: { deleteMany: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
   };
   p.$transaction = vi.fn(async (fn: any) => fn(p));
   return p;
@@ -114,6 +115,23 @@ describe("upload", () => {
     const res = await upload("a.txt");
     expect(res.status).toBe(403);
     expect((await res.json()).code).toBe("DOCUMENT_LIMIT_REACHED");
+  });
+
+  it("bulk-inserts all chunks in one query and re-checks cap inside the locked transaction", async () => {
+    const multiChunkText = "Store policy item and shipping schedule details. ".repeat(40);
+    libs.extractText.mockResolvedValue(multiChunkText);
+    const okRes = await upload("many.txt");
+    expect(okRes.status).toBe(201);
+    expect((await okRes.json()).chunksIndexed).toBeGreaterThan(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+
+    prisma.document.create.mockClear();
+    prisma.document.count.mockResolvedValueOnce(4).mockResolvedValueOnce(5);
+    const raceRes = await upload("race.txt");
+    expect(raceRes.status).toBe(403);
+    expect((await raceRes.json()).code).toBe("DOCUMENT_LIMIT_REACHED");
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(prisma.document.create).not.toHaveBeenCalled();
   });
 });
 
