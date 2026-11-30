@@ -273,7 +273,14 @@ authRouter.post("/register", authLimiter, async (req: Request, res: Response): P
     });
 
     return res.status(201).json({ requiresVerification: true, email: user.email, emailSent });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === "P2002") {
+      return res.status(409).json({
+        error:
+          "An account with this email already exists. Log in, or use “Forgot password” if it's yours.",
+        code: "EMAIL_TAKEN",
+      });
+    }
     console.error("Register Error:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -526,7 +533,10 @@ authRouter.put("/profile", requireAuth, async (req: AuthRequest, res: Response):
         ? "Profile updated. Check your new address for a verification link."
         : "Profile updated successfully",
     });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === "P2002") {
+      return res.status(409).json({ error: "This email is already in use by another account" });
+    }
     console.error("Update Profile Error:", error);
     return res.status(500).json({ error: "Failed to update profile information" });
   }

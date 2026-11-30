@@ -141,6 +141,13 @@ describe("register", () => {
     prisma.user.findFirst.mockResolvedValue(user());
     const taken = await post("/register", { name: "A", email: "a@x.co", password: "long-enough-pw" });
     expect(taken.status).toBe(409);
+
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.workspace.create.mockResolvedValue({ id: "w1" });
+    prisma.user.create.mockRejectedValue({ code: "P2002" });
+    const race = await post("/register", { name: "A", email: "a@x.co", password: "long-enough-pw" });
+    expect(race.status).toBe(409);
+    expect(race.body.code).toBe("EMAIL_TAKEN");
   });
 });
 
@@ -286,6 +293,19 @@ describe("password and profile for email accounts", () => {
     expect(res.status).toBe(200);
     expect(res.cookie).toMatch(/^kausap_session=/);
     expect(prisma.user.update.mock.calls[0][0].data.tokenVersion).toEqual({ increment: 1 });
+  });
+
+  it("returns 409 when a concurrent email change hits P2002", async () => {
+    prisma.user.findUnique.mockResolvedValue(user());
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.update.mockRejectedValue({ code: "P2002" });
+
+    const res = await post(
+      "/profile",
+      { name: "Ana", email: "taken@x.co", currentPassword: "correct-horse" },
+      "PUT",
+    );
+    expect(res.status).toBe(409);
   });
 });
 
