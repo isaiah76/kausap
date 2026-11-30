@@ -3,7 +3,7 @@
 <h1>Kausap</h1>
 
 <p>
-  <strong>Multi-tenant Facebook Messenger AI chatbot platform</strong> powered by Retrieval-Augmented Generation and a real-time live human inbox.
+  <strong>Multi-tenant Facebook Messenger AI chatbot platform</strong> powered by Retrieval-Augmented Generation (`pgvector`) and a real-time live human inbox.
 </p>
 
 <p>
@@ -36,11 +36,11 @@
 ## Features
 
 - **RAG Knowledge Engine**
-  - Chunks and batch-embeds knowledge into `768`-dimensional vectors (`gemini-embedding-001`) stored in PostgreSQL `pgvector`, always scoped to the workspace.
-  - Parses `.txt`, `.md`, `.csv`, and `.docx` locally; transcribes PDFs and images (such as menus and price lists) using Gemini; imports website URLs (with optional linked-page crawling) and Google Sheets with manual re-sync.
+  - Chunks and batch-embeds knowledge into `768`-dimensional vectors (`gemini-embedding-001` or `text-embedding-3-small`) stored in PostgreSQL `pgvector`, always scoped to the workspace.
+  - Parses `.txt`, `.md`, `.csv`, and `.docx` locally; transcribes PDFs and images (such as menus and price lists) using the configured vision model; imports website URLs (with optional linked-page crawling) and Google Sheets with manual re-sync.
 - **Controlled AI Handoff & Live Inbox**
   - Real-time Socket.IO inbox with cursor-paginated sessions/messages, virtualized lists and threads (`@tanstack/react-virtual`), manual takeover/resume, and image replies.
-  - Gemini returns structured `{ reply, action }` JSON, and server-side state guards enforce a two-step handoff: the bot offers human support first and escalates to `HUMAN_HANDOFF` only after the customer confirms.
+  - Supports **Google Gemini**, **OpenAI** (plus OpenAI-compatible APIs such as OpenRouter, Groq, and Ollama), and **Anthropic** with structured `{ reply, action }` JSON output, and server-side state guards enforce a two-step handoff: the bot offers human support first and escalates to `HUMAN_HANDOFF` only after the customer confirms.
 - **Reliable Webhook Pipeline**
   - Signature-verified Meta webhooks (`x-hub-signature-256`) enqueue into BullMQ on Redis so ingestion responds fast and retries safely.
   - Messages are persisted idempotently by Meta `mid` (and `bot:${mid}`), with automatic workspace quota refunds if an AI reply fails before delivery.
@@ -63,7 +63,7 @@ flowchart LR
     WK -->|"2. Check quota & handoff"| G{"Skip AI?"}
     G -->|"Yes (off / handoff / quota)"| S["Socket.IO Broadcast"]
     G -->|"No"| R["pgvector Cosine Search"]
-    R -->|"Context + Last 6 Msgs"| AI["Gemini JSON Reply & Action"]
+    R -->|"Context + Last 6 Msgs"| AI["Configured LLM (JSON Reply & Action)"]
     AI -->|"Deliver"| META["Meta Send API"]
     AI -->|"Persist & Emit"| S
     S -->|"Live Cache Patch"| UI["React + TanStack Dashboard"]
@@ -78,7 +78,7 @@ flowchart LR
 | **Backend**           | Node 20 · TypeScript (ESM) · Express 5 · Prisma 7 · BullMQ · Socket.IO · Nodemailer · Vitest                                  |
 | **Frontend**          | React 18 · TypeScript (strict) · Vite 5 · Tailwind CSS 4 · TanStack Router, Query & Virtual · Socket.IO Client · OGL · Vitest |
 | **Data & Cache**      | PostgreSQL 16 (`pgvector/pgvector:pg16`, `vector(768)`) · Redis 7                                                             |
-| **AI & Integrations** | Google Gemini (`@google/genai`: `gemini-3.1-flash-lite`, `gemini-embedding-001`) · Meta Graph / Messenger API · Stripe        |
+| **AI & Integrations** | Google Gemini (`@google/genai`), OpenAI & compatible endpoints (`openai`), Anthropic (`@anthropic-ai/sdk`) · Meta Graph / Messenger API · Stripe |
 
 ---
 
@@ -92,7 +92,7 @@ kausap/
 │   │   ├── routes/              # auth, documents, chat, pages, inbox, workspace, team, billing, webhooks
 │   │   ├── workers/             # metaWorker message pipeline
 │   │   ├── queues/              # BullMQ queue and Redis connection
-│   │   ├── lib/                 # ai, retrieval, extract, crawl, sheet, safeFetch, handoff, limits, stripe, secrets
+│   │   ├── lib/                 # ai, aiConfig, retrieval, extract, crawl, sheet, safeFetch, handoff, limits, stripe, secrets
 │   │   ├── middleware/          # auth, idempotency, rateLimiter
 │   │   └── __tests__/           # Vitest unit and route tests
 │   ├── prisma/                  # Prisma schema and SQL migrations
@@ -120,7 +120,7 @@ kausap/
 ### Prerequisites
 
 - **Node.js 20+** and **Docker / Docker Compose**
-- A **Google Gemini API key**
+- A **Google Gemini**, **OpenAI** (or compatible), or **Anthropic** API key (Anthropic chat also needs a Gemini or OpenAI key for `768`-dim embeddings)
 - A **Meta App** configured for Facebook Login and Messenger webhooks
 
 ### 1. Start the Backend
@@ -161,7 +161,10 @@ The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plu
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`          | Redis connection for BullMQ and `Idempotency-Key` storage                          |
 | `JWT_SECRET`                                          | Signs session JWTs (`openssl rand -base64 48`)                                     |
 | `TOKEN_ENCRYPTION_KEY`                                | AES-GCM key encrypting Facebook Page tokens (`openssl rand -base64 32`)            |
-| `GEMINI_API_KEY`                                      | Embeddings, chat replies, and PDF/image transcription                              |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` | Chat provider (`gemini`, `openai`, `anthropic`), model override, key, and optional OpenAI-compatible base URL |
+| `AI_STARTER_MODEL`, `AI_PRO_MODEL`, `AI_DEMO_MODEL`    | Optional per-tier and demo chat model overrides                                    |
+| `AI_EMBEDDING_*`, `AI_TRANSCRIBE_*`                   | Optional provider/model/key overrides for `768`-dim embeddings and PDF/image transcription |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Provider API keys (used when `AI_API_KEY` or capability keys are unset)          |
 | `META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN` | Facebook Login and Messenger webhook verification                                  |
 | `SMTP_*`, `MAIL_FROM`                                 | Verification, password-reset, and login emails (prints to console in dev if unset) |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS`                     | CORS and cookie origin checks                                                      |
@@ -183,7 +186,7 @@ The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plu
 ```bash
 # Backend (inside kausap-backend/)
 npx tsc --noEmit                 # Strict typecheck
-npm test                         # Vitest suite (17 files, 129 tests)
+npm test                         # Vitest suite (18 files, 144 tests)
 npm run build && npm start       # Compile and run production build
 docker build --target prod .     # Non-root production container
 

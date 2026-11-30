@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Layout
 
-Kausap = multi-tenant Facebook Messenger chatbot SaaS (RAG over uploaded docs, Gemini replies, live human inbox). This monorepo contains `kausap-backend/` and `kausap-frontend/` as two separate packages, each with its own `package.json`, `.env`, and `node_modules`. Run commands from inside the relevant subdir. Backend has vitest (`npm test`, single file: `npx vitest run src/__tests__/limits.test.ts`); frontend has vitest too (`npm test`) plus `npm run typecheck` (strict TypeScript); neither has a linter.
+Kausap = multi-tenant Facebook Messenger chatbot SaaS (RAG over uploaded docs, configurable AI replies, live human inbox). This monorepo contains `kausap-backend/` and `kausap-frontend/` as two separate packages, each with its own `package.json`, `.env`, and `node_modules`. Run commands from inside the relevant subdir. Backend has vitest (`npm test`, single file: `npx vitest run src/__tests__/limits.test.ts`); frontend has vitest too (`npm test`) plus `npm run typecheck` (strict TypeScript); neither has a linter.
 
 `kausap-backend/.agents|.claude|.cursor/skills` are Prisma-generated skills (`prisma skills sync` postinstall), not project rules.
 
@@ -21,7 +21,7 @@ Backend (`kausap-backend/`, Node 20, ESM TypeScript, Express 5, Prisma 7):
 - `docker build --target prod .` — production image (compiled, non-root); compose uses the `dev` target.
 - `npm run build` — `tsc` to `dist/`; `npm start` runs it. Use `npx tsc --noEmit` as the typecheck.
 - `npx prisma migrate dev` / `npx prisma migrate deploy` / `npx prisma generate` — config in `prisma.config.ts` (reads `DATABASE_URL`)
-- Copy `.env.example` → `.env`. Required: `JWT_SECRET`, `DATABASE_URL`, Redis vars, `GEMINI_API_KEY`, `META_APP_SECRET`/`META_VERIFY_TOKEN`. `PAYMENTS_ENABLED` defaults to blocked.
+- Copy `.env.example` → `.env`. Required: `JWT_SECRET`, `DATABASE_URL`, Redis vars, AI provider key (defaults to `GEMINI_API_KEY`, or `AI_PROVIDER`/`AI_API_KEY`/provider keys via `lib/aiConfig.ts`), `META_APP_SECRET`/`META_VERIFY_TOKEN`. `PAYMENTS_ENABLED` defaults to blocked.
 
 Frontend (`kausap-frontend/`, React 18 + TypeScript + Vite 5 + Tailwind 4 + TanStack Query/Router/Virtual):
 - `npm run dev` (port 5173, HTTPS via basic-ssl for Facebook Login; proxies `/api`, `/socket.io`, `/uploads` to `localhost:4000`), `npm run build`, `npm run preview`, `npm run typecheck`, `npm test`
@@ -35,10 +35,10 @@ Core message pipeline (spans several files):
 1. `routes/webhooks.ts` — verifies Meta `x-hub-signature-256` (HMAC over `req.rawBody`, which `express.json`'s `verify` hook preserves; fails closed if `META_APP_SECRET` unset), then enqueues to `queues/messageQueue.ts` (BullMQ queue `meta-messages`, ioredis).
 2. `workers/metaWorker.ts` — resolves `ConnectedPage` → `Workspace`, finds or creates `ChatSession` (keyed `pageId_psid`), saves the user `Message` idempotently by Meta `mid` (retries must not drop messages), emits to the inbox over Socket.IO, then skips the AI if: agent disabled, session is `HUMAN_HANDOFF`, empty text (image-only), or quota exhausted (`consumeAiMessage` — quota exhaustion also flips the session to `HUMAN_HANDOFF`).
 2b. Reply JSON: `generateChatbotReply` returns `{reply, action}` (`none|offer_human|escalate`); `lib/handoff.ts` clamps the action (no escalate without a prior offer; nothing if `Workspace.agentHandoffEnabled` is off) and `nextSessionState` sets `ChatSession.handoffOffered`/`HUMAN_HANDOFF`. The worker applies it after the Meta send.
-3. `lib/retrieval.ts` — embeds the query (`lib/ai.ts` `getEmbedding`, Gemini, 768 dims) and runs a raw pgvector cosine query on `DocumentChunk` scoped by `workspaceId`; `lib/ai.ts` `generateChatbotReply` builds the reply from last 6 messages + retrieved context; `lib/meta.ts` sends it via the Send API.
+3. `lib/retrieval.ts` — embeds the query (`lib/ai.ts` `getEmbedding`, 768 dims via configured `gemini` or `openai` embedding provider) and runs a raw pgvector cosine query on `DocumentChunk` scoped by `workspaceId`; `lib/ai.ts` `generateChatbotReply` builds the reply via `lib/aiConfig.ts` (`gemini`, `openai`/compatible, or `anthropic`) from last 6 messages + retrieved context; `lib/meta.ts` sends it via the Send API.
 4. `lib/socket.ts` — Socket.IO rooms per workspace and per page (`emitToWorkspace`, `emitToPage`); `routes/inbox.ts` handles human takeover/replies (images saved to `uploads/` and served publicly because Messenger needs a URL).
 
-Knowledge sources (`routes/documents.ts`): every source becomes text, then chunk → batch-embed → transactional insert. `lib/extract.ts` (txt/md/csv/docx local; PDF and images via Gemini `transcribeFile`), `lib/crawl.ts` + `lib/sheet.ts` for URL/Google Sheet imports, all fetching through `lib/safeFetch.ts` (SSRF guard: public addresses only, ports 80/443). `Document.sourceType` FILE/URL/SHEET; URL/SHEET docs support `POST /documents/:id/resync`.
+Knowledge sources (`routes/documents.ts`): every source becomes text, then chunk → batch-embed → transactional insert. `lib/extract.ts` (txt/md/csv/docx local; PDF and images via configured vision provider `transcribeFile`), `lib/crawl.ts` + `lib/sheet.ts` for URL/Google Sheet imports, all fetching through `lib/safeFetch.ts` (SSRF guard: public addresses only, ports 80/443). `Document.sourceType` FILE/URL/SHEET; URL/SHEET docs support `POST /documents/:id/resync`.
 
 Plans/quota: `lib/limits.ts` `PLAN_CONFIG` (STARTER/PRO: model, monthly messages, doc cap, social connections). Usage is lazily reconciled on read — PRO auto-downgrades when `proExpiresAt` passes, and the 30-day message counter resets there. Billing is prepaid 30-day Pro via Stripe (`lib/stripe.ts`, `routes/billing.ts`), gated by `PAYMENTS_ENABLED`.
 

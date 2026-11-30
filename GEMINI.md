@@ -4,11 +4,11 @@ Guidance for Gemini and developers working in the Kausap repository.
 
 ## Project Overview & Monorepo Layout
 
-Kausap is a multi-tenant Facebook Messenger AI chatbot SaaS platform featuring Retrieval-Augmented Generation (RAG) over uploaded knowledge sources, Google Gemini replies with controlled human handoff, and a real-time live human inbox.
+Kausap is a multi-tenant Facebook Messenger AI chatbot SaaS platform featuring Retrieval-Augmented Generation (RAG) over uploaded knowledge sources, configurable LLM replies (`gemini`, `openai` and compatible endpoints, or `anthropic`) with controlled human handoff, and a real-time live human inbox.
 
 This monorepo contains two independent packages under a unified root git repository:
 
-- `kausap-backend/` — Node 20, ESM TypeScript, Express 5, Prisma 7, PostgreSQL (`pgvector`), Redis + BullMQ, Socket.IO, `@google/genai`, Stripe.
+- `kausap-backend/` — Node 20, ESM TypeScript, Express 5, Prisma 7, PostgreSQL (`pgvector`), Redis + BullMQ, Socket.IO, `@google/genai`, `openai`, `@anthropic-ai/sdk`, Stripe.
 - `kausap-frontend/` — React 18, strict TypeScript, Vite 5, Tailwind CSS 4, TanStack Router/Query/Virtual, Socket.IO client, OGL.
 
 Each package has its own `package.json`, `.env`, and `node_modules/`. Always run package commands from inside the relevant package directory (`kausap-backend/` or `kausap-frontend/`). Neither package currently configures a linter.
@@ -26,7 +26,7 @@ Each package has its own `package.json`, `.env`, and `node_modules/`. Always run
 - `npm run emails:duplicates` — List accounts whose emails differ only by case (`-- --create-index` creates the lowercase unique index once none remain).
 - `docker build --target prod .` — Build compiled, non-root production image.
 
-Copy `.env.example` to `.env` before running locally. Required variables include `DATABASE_URL`, `POSTGRES_*`, `REDIS_*`, `JWT_SECRET`, `GEMINI_API_KEY`, `META_APP_SECRET`, and `META_VERIFY_TOKEN` (`PAYMENTS_ENABLED` defaults to blocked).
+Copy `.env.example` to `.env` before running locally. Required variables include `DATABASE_URL`, `POSTGRES_*`, `REDIS_*`, `JWT_SECRET`, an AI provider key (`GEMINI_API_KEY` by default, or `AI_PROVIDER`/`AI_API_KEY` via `src/lib/aiConfig.ts`), `META_APP_SECRET`, and `META_VERIFY_TOKEN` (`PAYMENTS_ENABLED` defaults to blocked).
 
 ### Frontend (`kausap-frontend/`)
 
@@ -45,13 +45,13 @@ Copy `.env.example` to `.env` and configure `VITE_META_APP_ID` and `VITE_META_CO
 
 1. **Webhook Ingestion (`src/routes/webhooks.ts`)**: Verifies Meta `x-hub-signature-256` HMAC-SHA256 over `req.rawBody` (captured via `express.json`'s `verify` hook; fails closed if `META_APP_SECRET` is unset), then enqueues events into `queues/messageQueue.ts` (BullMQ `meta-messages` on Redis).
 2. **Worker Processing (`src/workers/metaWorker.ts`)**: Resolves `ConnectedPage` → `Workspace`, finds or creates `ChatSession` (keyed `pageId_psid`), and saves the inbound `Message` idempotently by Meta `mid` (retries reuse the existing row and continue rather than dropping replies). Broadcasts `message_received` via Socket.IO. Skips AI generation if `agentEnabled` is false, `status === "HUMAN_HANDOFF"`, text is empty (image-only), `bot:${messageId}` already exists, or `consumeAiMessage` denies quota (exhausted quota flips the session to `HUMAN_HANDOFF` and emits `session_updated`). On failed delivery before send, `refundAiMessage` restores the quota slot.
-3. **RAG & Reply (`src/lib/retrieval.ts`, `src/lib/ai.ts`, `src/lib/handoff.ts`)**: Embeds the user message (`getEmbedding`, `gemini-embedding-001`, 768 dims) and queries `DocumentChunk` with pgvector cosine similarity scoped to `workspaceId`. `generateChatbotReply` builds a response from the last 6 messages + retrieved context and returns structured JSON `{ reply, action }` (`none | offer_human | escalate`). `lib/handoff.ts` clamps invalid transitions (no escalation without a prior offer; disabled when `Workspace.agentHandoffEnabled` is off), and `nextSessionState` updates `ChatSession.handoffOffered` / `status` after Meta Send API delivery (`lib/meta.ts`).
+3. **RAG & Reply (`src/lib/retrieval.ts`, `src/lib/ai.ts`, `src/lib/aiConfig.ts`, `src/lib/handoff.ts`)**: Embeds the user message (`getEmbedding`, 768 dims via configured `gemini` or `openai` provider) and queries `DocumentChunk` with pgvector cosine similarity scoped to `workspaceId`. `generateChatbotReply` builds a response from the last 6 messages + retrieved context using the configured provider (`gemini`, `openai`/compatible, or `anthropic`) and returns structured JSON `{ reply, action }` (`none | offer_human | escalate`). `lib/handoff.ts` clamps invalid transitions (no escalation without a prior offer; disabled when `Workspace.agentHandoffEnabled` is off), and `nextSessionState` updates `ChatSession.handoffOffered` / `status` after Meta Send API delivery (`lib/meta.ts`).
 4. **Live Inbox & Realtime (`src/lib/socket.ts`, `src/routes/inbox.ts`)**: Socket.IO rooms exist per user (`user:<id>`), workspace (`workspace:<id>`), and connected page (`page:<id>` / `page:<pageId>`), emitted via `emitToPageAndWorkspace`. `routes/inbox.ts` handles cursor-paginated sessions/messages, manual takeover/resume, and agent replies (including image uploads saved under `uploads/inbox/` and served at `/uploads` so Meta Send API can fetch them).
 
 ### Knowledge Ingestion (`src/routes/documents.ts`)
 
-All sources reduce to plain text, split into chunks (capped at 500 chunks per upload), batch-embedded via Gemini (`gemini-embedding-001`, 768 dims), and inserted in a single transaction:
-- **Files (`lib/extract.ts`)**: `.txt`, `.md`, `.csv`, `.docx` parsed locally; PDFs and images transcribed via Gemini `transcribeFile`.
+All sources reduce to plain text, split into chunks (capped at 500 chunks per upload), batch-embedded (768 dims via configured `gemini` or `openai` embedding provider), and inserted in a single transaction:
+- **Files (`lib/extract.ts`)**: `.txt`, `.md`, `.csv`, `.docx` parsed locally; PDFs and images transcribed via the configured vision provider (`transcribeFile`).
 - **Websites & Sheets (`lib/crawl.ts`, `lib/sheet.ts`)**: URL imports (with optional `sourceCrawl` link-following) and Google Sheets CSV exports. All outbound HTTP fetches go through `lib/safeFetch.ts` (SSRF guard enforcing public IPs, ports `80`/`443`, redirect revalidation, and size/time limits). URL and Sheet documents (`Document.sourceType`) support `POST /documents/:id/resync`.
 
 ### Auth, Security & Billing
