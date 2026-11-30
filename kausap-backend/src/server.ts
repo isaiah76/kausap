@@ -18,7 +18,9 @@ import { allowedOrigins } from "./lib/corsOrigins.js";
 
 import "./workers/metaWorker.js";
 import { encryptLegacyPageTokens } from "./lib/secrets.js";
+import { validateAiConfig } from "./lib/aiConfig.js";
 
+validateAiConfig();
 // Also fails startup in production when TOKEN_ENCRYPTION_KEY is missing.
 await encryptLegacyPageTokens();
 

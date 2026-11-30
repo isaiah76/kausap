@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { requireAuth, AuthRequest } from "../middleware/auth.js";
 import { retrieveRelevantContext } from "../lib/retrieval.js";
 import { generateChatbotReply } from "../lib/ai.js";
+import { getAiConfig } from "../lib/aiConfig.js";
 import { consumeAiMessage, PLAN_CONFIG } from "../lib/limits.js";
 import { prisma } from "../lib/prisma.js";
 import { chatBurstLimiter, demoLimiter } from "../middleware/rateLimiter.js";
@@ -43,7 +44,7 @@ chatRouter.post("/demo", demoLimiter, async (req: Request, res: Response): Promi
     }
 
     const { reply } = await generateChatbotReply({
-      model: "gemini-3.1-flash-lite",
+      model: getAiConfig().chat.demoModel,
       personaPrompt:
         "You are Kausap, an AI customer support assistant. Answer strictly in clear, professional English. Keep responses concise, helpful, and direct (1 to 3 sentences maximum). Avoid long paragraphs.",
       fileContext:

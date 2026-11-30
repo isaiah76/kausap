@@ -7,7 +7,7 @@ interface UploadedFile {
   originalname: string;
 }
 
-type Kind = "text" | "csv" | "docx" | "gemini";
+type Kind = "text" | "csv" | "docx" | "vision";
 
 // Extension decides the kind (browsers report unreliable MIME types); magic
 // bytes confirm binary formats so a renamed file is not sent on as something else.
@@ -16,11 +16,11 @@ const TYPES: Record<string, { kind: Kind; mime?: string; magic?: number[] }> = {
   md: { kind: "text" },
   csv: { kind: "csv" },
   docx: { kind: "docx", magic: [0x50, 0x4b] }, // "PK" (zip)
-  pdf: { kind: "gemini", mime: "application/pdf", magic: [0x25, 0x50, 0x44, 0x46] }, // %PDF
-  png: { kind: "gemini", mime: "image/png", magic: [0x89, 0x50, 0x4e, 0x47] },
-  jpg: { kind: "gemini", mime: "image/jpeg", magic: [0xff, 0xd8, 0xff] },
-  jpeg: { kind: "gemini", mime: "image/jpeg", magic: [0xff, 0xd8, 0xff] },
-  webp: { kind: "gemini", mime: "image/webp", magic: [0x52, 0x49, 0x46, 0x46] }, // RIFF
+  pdf: { kind: "vision", mime: "application/pdf", magic: [0x25, 0x50, 0x44, 0x46] }, // %PDF
+  png: { kind: "vision", mime: "image/png", magic: [0x89, 0x50, 0x4e, 0x47] },
+  jpg: { kind: "vision", mime: "image/jpeg", magic: [0xff, 0xd8, 0xff] },
+  jpeg: { kind: "vision", mime: "image/jpeg", magic: [0xff, 0xd8, 0xff] },
+  webp: { kind: "vision", mime: "image/webp", magic: [0x52, 0x49, 0x46, 0x46] }, // RIFF
 };
 
 export const SUPPORTED_EXTENSIONS = Object.keys(TYPES);
@@ -50,7 +50,7 @@ export async function extractText({ buffer, originalname }: UploadedFile): Promi
       return csvToText(buffer.toString("utf-8"));
     case "docx":
       return (await mammoth.extractRawText({ buffer })).value;
-    case "gemini":
+    case "vision":
       try {
         return await transcribeFile(buffer, type.mime!);
       } catch (err) {

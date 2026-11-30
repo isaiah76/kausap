@@ -1,16 +1,21 @@
 import { prisma } from "./prisma.js";
+import { getAiConfig } from "./aiConfig.js";
 
 export const PLAN_CONFIG = {
   STARTER: {
     name: "Free",
-    model: "gemini-3.1-flash-lite",
+    get model(): string {
+      return getAiConfig().chat.starterModel;
+    },
     maxMonthlyMessages: 100,
     maxDocuments: 5,
     allowSocialConnections: false,
   },
   PRO: {
     name: "Pro",
-    model: "gemini-3.1-flash-lite",
+    get model(): string {
+      return getAiConfig().chat.proModel;
+    },
     maxMonthlyMessages: 60000,
     maxDocuments: 100,
     allowSocialConnections: true,
