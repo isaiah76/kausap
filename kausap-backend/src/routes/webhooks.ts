@@ -77,7 +77,7 @@ webhookRouter.post(
 
     const body = req.body;
 
-    if (body.object === "page" || body.object === "instagram") {
+    if (body.object === "page") {
       // Queue everything before answering: a 200 tells Meta not to retry, so a
       // failed enqueue must surface as a 500 or the message is lost for good.
       try {

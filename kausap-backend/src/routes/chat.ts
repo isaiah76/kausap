@@ -48,7 +48,7 @@ chatRouter.post("/demo", demoLimiter, async (req: Request, res: Response): Promi
       personaPrompt:
         "You are Kausap, an AI customer support assistant. Answer strictly in clear, professional English. Keep responses concise, helpful, and direct (1 to 3 sentences maximum). Avoid long paragraphs.",
       fileContext:
-        "Kausap is an AI SaaS platform that connects to Facebook Messenger and Instagram Direct. It features custom document ingestion (pgvector embeddings), real-time live inbox takeover for human agents, and 24/7 automated support.",
+        "Kausap is an AI SaaS platform that connects to Facebook Messenger. It features custom document ingestion (pgvector embeddings), real-time live inbox takeover for human agents, and 24/7 automated support.",
       chatHistory: sanitizeChatHistory(chatHistory),
       incomingMessage: message,
     });

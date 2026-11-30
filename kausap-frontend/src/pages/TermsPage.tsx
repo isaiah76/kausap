@@ -36,7 +36,7 @@ export function TermsPage() {
               <h2>2. Description of Service</h2>
               <p>
                 Kausap provides a SaaS automation tool allowing businesses to
-                connect their Facebook and Instagram Pages to AI agents for
+                connect their Facebook Pages to AI agents for
                 automated inquiry handling, live chat inbox monitoring, and
                 agent takeover.
               </p>

@@ -12,8 +12,8 @@ export function ClosingCTA() {
             Ready to stop leaving customers on read?
           </h2>
           <p className="cta-sub">
-            Set up your AI assistant in minutes. Connect your Facebook or
-            Instagram Page and start automating conversations today.
+            Set up your AI assistant in minutes. Connect your Facebook Page
+            and start automating conversations today.
           </p>
           <button
             type="button"

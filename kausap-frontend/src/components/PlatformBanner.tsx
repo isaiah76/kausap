@@ -2,7 +2,6 @@ import { Reveal } from "./ui/Reveal";
 
 const PLATFORMS = [
   { name: "Facebook", icon: "/facebook-icon.png" },
-  { name: "Instagram", icon: "/instagram-icon.png" },
   { name: "Messenger", icon: "/messenger-icon.png" },
 ];
 

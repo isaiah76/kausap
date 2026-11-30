@@ -27,7 +27,7 @@ export function Hero() {
           </h1>
           <p className="hero-sub">
             Automate customer support, answer product questions, and close sales
-            on Facebook, Messenger & Instagram 24/7.
+            on Facebook & Messenger 24/7.
           </p>
           <div className="hero-actions">
             <MagneticButton

@@ -69,7 +69,7 @@ export const HERO_CHAT_DEMO = [
 export const FAQS = [
   {
     q: "Do I need coding skills to set up Kausap?",
-    a: "Not at all. Connect your Facebook Page or Instagram account, provide your business information or catalog, and Kausap can start handling customer conversations right away.",
+    a: "Not at all. Connect your Facebook Page, provide your business information or catalog, and Kausap can start handling customer conversations right away.",
   },
   {
     q: "What languages does Kausap support?",
@@ -85,7 +85,7 @@ export const FAQS = [
   },
   {
     q: "Can I still reply to customers manually?",
-    a: "Absolutely. You and your team can step into any Messenger or Instagram conversation at any time. Kausap automatically gets out of the way when a team member takes over.",
+    a: "Absolutely. You and your team can step into any Messenger conversation at any time. Kausap automatically gets out of the way when a team member takes over.",
   },
   {
     q: "How long does it take to get started?",

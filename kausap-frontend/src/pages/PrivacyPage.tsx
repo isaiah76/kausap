@@ -28,7 +28,7 @@ export function PrivacyPage() {
               <p>
                 Kausap ("we", "our", or "us") provides AI-powered customer
                 support and messaging automation for businesses operating on
-                Facebook Messenger and Instagram. This Privacy Policy details
+                Facebook Messenger. This Privacy Policy details
                 how we collect, store, process, and protect data when you use
                 our platform.
               </p>
@@ -46,9 +46,8 @@ export function PrivacyPage() {
                   and encrypted credentials.
                 </li>
                 <li>
-                  <strong>Meta Platform Data:</strong> Facebook Page IDs,
-                  Instagram Business account tokens, and page access tokens
-                  provided via official Meta OAuth dialogs.
+                  <strong>Meta Platform Data:</strong> Facebook Page IDs and
+                  page access tokens provided via official Meta OAuth dialogs.
                 </li>
                 <li>
                   <strong>Conversation Logs:</strong> Inbound messages from

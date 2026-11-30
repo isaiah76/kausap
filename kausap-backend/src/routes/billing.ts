@@ -68,7 +68,7 @@ billingRouter.post(
               product_data: {
                 name: "Kausap Pro (30 Days Prepaid Access)",
                 description:
-                  "30 days of 60,000 AI responses, unlimited Facebook & Instagram page connections, and live agent inbox takeover.",
+                  "30 days of 60,000 AI responses, unlimited Facebook Page connections, and live agent inbox takeover.",
               },
             },
             quantity: 1,
