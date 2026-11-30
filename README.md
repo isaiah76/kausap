@@ -3,7 +3,7 @@
 <h1>Kausap</h1>
 
 <p>
-  <strong>Multi-tenant Facebook Messenger AI chatbot platform</strong> powered by Retrieval-Augmented Generation (`pgvector`) and a real-time live human inbox.
+  <strong>Multi-workspace Facebook Messenger AI Agents chatbot platform</strong> with RAG, auto-replies, confirmed human handoff, and a real-time team inbox.
 </p>
 
 <p>
@@ -74,11 +74,11 @@ flowchart LR
 
 ## Tech Stack
 
-| Layer                 | Stack                                                                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Backend**           | Node 20 · TypeScript (ESM) · Express 5 · Prisma 7 · BullMQ · Socket.IO · Nodemailer · Vitest                                  |
-| **Frontend**          | React 18 · TypeScript (strict) · Vite 5 · Tailwind CSS 4 · TanStack Router, Query & Virtual · Socket.IO Client · OGL · Vitest |
-| **Data & Cache**      | PostgreSQL 16 (`pgvector/pgvector:pg16`, `vector(768)`) · Redis 7                                                             |
+| Layer                 | Stack                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Backend**           | Node 20 · TypeScript (ESM) · Express 5 · Prisma 7 · BullMQ · Socket.IO · Nodemailer · Vitest                                                     |
+| **Frontend**          | React 18 · TypeScript (strict) · Vite 5 · Tailwind CSS 4 · TanStack Router, Query & Virtual · Socket.IO Client · OGL · Vitest                    |
+| **Data & Cache**      | PostgreSQL 16 (`pgvector/pgvector:pg16`, `vector(768)`) · Redis 7                                                                                |
 | **AI & Integrations** | Google Gemini (`@google/genai`), OpenAI & compatible endpoints (`openai`), Anthropic (`@anthropic-ai/sdk`) · Meta Graph / Messenger API · Stripe |
 
 ---
@@ -158,22 +158,22 @@ The Vite dev server runs over HTTPS with a self-signed certificate (`@vitejs/plu
 
 #### Backend (`kausap-backend/.env`)
 
-| Variable                                              | Purpose                                                                            |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `DATABASE_URL`, `POSTGRES_*`                          | PostgreSQL connection (`pgvector/pgvector:pg16` image required)                    |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`          | Redis connection for BullMQ and `Idempotency-Key` storage                          |
-| `JWT_SECRET`                                          | Signs session JWTs (`openssl rand -base64 48`)                                     |
-| `TOKEN_ENCRYPTION_KEY`                                | AES-GCM key encrypting Facebook Page tokens (`openssl rand -base64 32`)            |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` | Chat provider (`gemini`, `openai`, `anthropic`), model override, key, and optional OpenAI-compatible base URL |
-| `AI_STARTER_MODEL`, `AI_PRO_MODEL`, `AI_DEMO_MODEL`    | Optional per-tier and demo chat model overrides                                    |
-| `AI_EMBEDDING_*`, `AI_TRANSCRIBE_*`                   | Optional provider/model/key overrides for `768`-dim embeddings and PDF/image transcription |
-| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Provider API keys (used when `AI_API_KEY` or capability keys are unset)          |
-| `META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN` | Facebook Login and Messenger webhook verification                                  |
-| `SMTP_*`, `MAIL_FROM`                                 | Verification, password-reset, and login emails (prints to console in dev if unset) |
-| `FRONTEND_URL`, `ALLOWED_ORIGINS`                     | CORS and cookie origin checks                                                      |
-| `PAYMENTS_ENABLED`, `STRIPE_*`                        | Pro billing (`PAYMENTS_ENABLED` defaults to `false`)                               |
-| `RUN_WORKER`, `SOCKET_REDIS_ADAPTER`, `RATE_LIMIT_STORE` | Separate worker toggle, Socket.IO Redis adapter, and Redis rate-limit store        |
-| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_*`       | Optional S3/R2 storage for inbox attachments (falls back to auth-gated local disk) |
+| Variable                                                 | Purpose                                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`, `POSTGRES_*`                             | PostgreSQL connection (`pgvector/pgvector:pg16` image required)                                               |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`             | Redis connection for BullMQ and `Idempotency-Key` storage                                                     |
+| `JWT_SECRET`                                             | Signs session JWTs (`openssl rand -base64 48`)                                                                |
+| `TOKEN_ENCRYPTION_KEY`                                   | AES-GCM key encrypting Facebook Page tokens (`openssl rand -base64 32`)                                       |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL`   | Chat provider (`gemini`, `openai`, `anthropic`), model override, key, and optional OpenAI-compatible base URL |
+| `AI_STARTER_MODEL`, `AI_PRO_MODEL`, `AI_DEMO_MODEL`      | Optional per-tier and demo chat model overrides                                                               |
+| `AI_EMBEDDING_*`, `AI_TRANSCRIBE_*`                      | Optional provider/model/key overrides for `768`-dim embeddings and PDF/image transcription                    |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`  | Provider API keys (used when `AI_API_KEY` or capability keys are unset)                                       |
+| `META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN`    | Facebook Login and Messenger webhook verification                                                             |
+| `SMTP_*`, `MAIL_FROM`                                    | Verification, password-reset, and login emails (prints to console in dev if unset)                            |
+| `FRONTEND_URL`, `ALLOWED_ORIGINS`                        | CORS and cookie origin checks                                                                                 |
+| `PAYMENTS_ENABLED`, `STRIPE_*`                           | Pro billing (`PAYMENTS_ENABLED` defaults to `false`)                                                          |
+| `RUN_WORKER`, `SOCKET_REDIS_ADAPTER`, `RATE_LIMIT_STORE` | Separate worker toggle, Socket.IO Redis adapter, and Redis rate-limit store                                   |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_*`          | Optional S3/R2 storage for inbox attachments (falls back to auth-gated local disk)                            |
 
 #### Frontend (`kausap-frontend/.env`)
 
