@@ -1,0 +1,52 @@
+{
+  "name": "kausap-backend",
+  "version": "1.0.0",
+  "description": "Multi-tenant Messenger chatbot platform: RAG over uploaded knowledge, Gemini replies, live human inbox",
+  "license": "MIT",
+  "keywords": [],
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "postinstall": "prisma skills sync || exit 0",
+    "test": "vitest run",
+    "emails:duplicates": "tsx scripts/duplicate-emails.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^2.21.0",
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^6.3.4",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.6",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.0",
+    "ioredis": "^6.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mammoth": "^1.13.0",
+    "multer": "^2.3.0",
+    "nodemailer": "^7.0.13",
+    "pg": "^8.23.0",
+    "prisma": "^7.10.0",
+    "socket.io": "^4.8.3",
+    "stripe": "^22.6.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.2.0",
+    "@types/node": "^26.4.1",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

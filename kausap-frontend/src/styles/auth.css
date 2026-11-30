@@ -1,0 +1,383 @@
+/* ------------------------------------------------------------------ */
+/* Auth Split Layout & Spacing Overrides                              */
+/* ------------------------------------------------------------------ */
+
+.auth-split-wrapper {
+  display: flex;
+  min-height: 100vh;
+  width: 100vw;
+  background: var(--bg);
+  position: relative;
+  overflow-x: hidden;
+}
+
+.auth-visual-side {
+  flex: 1;
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 3rem;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+}
+
+.auth-visual-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  background: #08060e;
+}
+
+.auth-visual-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.auth-visual-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(10, 8, 16, 0.15) 0%, rgba(10, 8, 16, 0.6) 100%),
+    linear-gradient(to bottom, rgba(10, 8, 16, 0.25) 0%, rgba(10, 8, 16, 0.75) 100%);
+  pointer-events: none;
+}
+
+.auth-visual-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  width: 100%;
+}
+
+.auth-visual-brand {
+  background: none;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #ffffff;
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  width: fit-content;
+}
+
+.auth-visual-brand svg {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Footer row: Copyright on the left, Terms • Privacy on the right */
+.kausap-root .auth-visual-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 0;
+}
+
+.kausap-root .auth-visual-footer p {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.kausap-root .auth-legal-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.kausap-root .auth-legal-links a {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.8rem;
+  transition: color 0.2s ease;
+  text-decoration: none;
+}
+
+.kausap-root .auth-legal-links a:hover {
+  color: #ffffff;
+}
+
+.kausap-root .auth-legal-links span {
+  color: rgba(255, 255, 255, 0.2);
+  font-size: 0.8rem;
+}
+
+/* Form Container & Centering Layout */
+.auth-form-side {
+  flex: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(3.2rem, 5.5vh, 4.5rem) clamp(1.25rem, 3.5vw, 3rem) 2.5rem;
+  position: relative;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.auth-form-top {
+  position: absolute;
+  top: 1.75rem;
+  right: 2.25rem;
+}
+
+.auth-back-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  transition: color 0.25s ease;
+}
+
+.auth-back-btn:hover {
+  color: #fff;
+}
+
+.auth-card-split {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  max-width: 390px;
+  width: 100%;
+  margin: auto 0;
+}
+
+.kausap-root .auth-title {
+  font-family: var(--serif);
+  font-size: 1.55rem;
+  margin-bottom: 1.15rem;
+  color: #ffffff;
+  min-height: 2.1rem;
+  display: flex;
+  align-items: center;
+}
+
+.btn-block {
+  width: 100%;
+  justify-content: center;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.field span {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+}
+
+.field input {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  color: #ffffff;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  padding: 0.38rem 0;
+  transition: border-color 0.25s ease;
+  width: 100%;
+}
+
+.field input:focus {
+  outline: none;
+  border-bottom-color: #ffffff;
+}
+
+.field input::placeholder {
+  color: var(--muted-2);
+}
+
+/* Password Reveal Wrapper & Toggle */
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-input-wrap input {
+  padding-right: 2rem;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  transition: color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+  color: #ffffff;
+}
+
+.btn-submit {
+  margin-top: 0.35rem;
+  padding: 0.7rem;
+  font-size: 0.9rem;
+  border-radius: 6px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.15rem 0 1rem;
+  color: var(--muted-2);
+  font-size: 0.76rem;
+}
+
+.auth-divider span {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.auth-social {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.btn-social-white {
+  width: 100%;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #ffffff;
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 0.65rem 1rem;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  transition:
+    background 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.btn-social-white:hover {
+  background: rgba(255, 255, 255, 0.92);
+  color: #000000;
+  border-color: #ffffff;
+  box-shadow: 0 8px 24px rgba(255, 255, 255, 0.18);
+}
+
+.social-icon-img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Scoped Switch and Bottom Disclaimer */
+.kausap-root .auth-switch {
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-top: 1.25rem;
+  margin-bottom: 0;
+}
+
+.kausap-root .auth-switch button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ffffff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.kausap-root .auth-disclaimer {
+  font-size: 0.76rem;
+  color: var(--muted-2);
+  text-align: center;
+  line-height: 1.5;
+  margin-top: 1.5rem;
+  margin-bottom: 0;
+  width: 100%;
+  max-width: 390px;
+}
+
+.kausap-root .auth-disclaimer a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kausap-root .auth-disclaimer a:hover {
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .auth-visual-side {
+    display: none !important;
+  }
+  .auth-split-wrapper {
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  .auth-form-side {
+    flex: 1;
+    width: 100%;
+    min-height: 100vh;
+    padding: 3.5rem 1.5rem 2.5rem;
+    justify-content: center;
+  }
+  .auth-card-split {
+    margin: 1.5rem auto;
+  }
+  .auth-form-top {
+    top: 1.25rem;
+    right: 1.25rem;
+  }
+}

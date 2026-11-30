@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+dist-ssr/
+build/
+
+# Environment variables (keep .env.example)
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
+# Keys & certificates
+*.pem
+*.key
+
+# Runtime user uploads
+kausap-backend/uploads/*
+!kausap-backend/uploads/**/.gitkeep
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Cache, coverage & temporary files
+.vite/
+coverage/
+.nyc_output/
+*.tmp
+*.temp
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# AI & developer tooling configs
+.agents/
+.claude/
+.cursor/
+.devin/

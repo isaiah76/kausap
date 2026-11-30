@@ -1,0 +1,214 @@
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum ChatStatus {
+  BOT_ACTIVE
+  HUMAN_HANDOFF
+}
+
+enum SenderType {
+  USER
+  BOT
+  HUMAN_AGENT
+}
+
+enum WorkspaceRole {
+  OWNER
+  MEMBER
+}
+
+model User {
+  id              String        @id @default(uuid())
+  email           String        @unique
+  // Null for accounts that only sign in with Facebook.
+  passwordHash    String?
+  name            String
+  facebookId      String?       @unique
+  // Set once the address is proven (email link, password reset, or Facebook).
+  emailVerifiedAt DateTime?
+  // Bumped on password change/reset; JWTs carrying an older value stop working.
+  tokenVersion    Int           @default(0)
+  authTokens      AuthToken[]
+  role            WorkspaceRole @default(OWNER)
+  createdAt       DateTime      @default(now())
+  workspaceId     String
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  LOGIN_LINK
+}
+
+// Single-use links sent by email. Only the SHA-256 of the token is stored.
+model AuthToken {
+  id        String        @id @default(uuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+// One row per Stripe payment already applied, so webhook retries and replays
+// of any older payment can never add free days.
+model ProcessedPayment {
+  paymentIntentId String   @id
+  workspaceId     String
+  createdAt       DateTime @default(now())
+}
+
+enum Plan {
+  STARTER
+  PRO
+}
+
+model Workspace {
+  id              String    @id @default(uuid())
+  name            String
+  plan            Plan      @default(STARTER)
+  messagesUsed    Int       @default(0)
+  cycleStartDate  DateTime  @default(now())
+  proExpiresAt    DateTime? // 30-day prepaid expiration timestamp
+  lastPaymentId   String? // Stripe PaymentIntent ID (pi_...)
+  lastPaymentDate DateTime?
+
+  // AI Agent Configuration
+  agentName           String  @default("Kausap Assistant")
+  agentEnabled        Boolean @default(true)
+  agentInstructions   String? @db.Text
+  agentLanguage       String  @default("fil_en")
+  agentTone           String  @default("friendly")
+  agentAnswerLength   String  @default("concise")
+  // Lets the bot offer to connect a customer to a person when they ask for one.
+  agentHandoffEnabled Boolean @default(true)
+
+  users          User[]
+  documents      Document[]
+  documentChunks DocumentChunk[]
+  connectedPages ConnectedPage[]
+  chatSessions   ChatSession[]
+  invites        WorkspaceInvite[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+}
+
+model WorkspaceInvite {
+  id          String        @id @default(uuid())
+  workspaceId String
+  email       String
+  role        WorkspaceRole @default(MEMBER)
+  token       String        @unique
+  invitedBy   String
+  expiresAt   DateTime
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([email])
+}
+
+model ConnectedPage {
+  id            String        @id @default(uuid())
+  workspaceId   String
+  platform      Platform
+  pageId        String        @unique
+  pageName      String
+  accessToken   String
+  personaPrompt String?       @db.Text
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sessions      ChatSession[]
+  createdAt     DateTime      @default(now())
+
+  @@index([workspaceId])
+}
+
+enum DocumentSource {
+  FILE
+  URL
+  SHEET
+}
+
+model Document {
+  id           String          @id @default(uuid())
+  workspaceId  String
+  fileName     String
+  fileType     String
+  fileSize     Int
+  content      String?         @db.Text
+  // URL and SHEET documents can be re-fetched from sourceUrl.
+  sourceType   DocumentSource  @default(FILE)
+  sourceUrl    String?
+  // For URL documents: also read the pages the site links to.
+  sourceCrawl  Boolean         @default(false)
+  lastSyncedAt DateTime?
+  chunks       DocumentChunk[]
+  workspace    Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt    DateTime        @default(now())
+
+  @@index([workspaceId])
+}
+
+model DocumentChunk {
+  id          String                      @id @default(uuid())
+  workspaceId String
+  documentId  String
+  content     String                      @db.Text
+  embedding   Unsupported("vector(768)")?
+  document    Document                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  workspace   Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime                    @default(now())
+
+  @@index([workspaceId])
+}
+
+model ChatSession {
+  id             String        @id @default(uuid())
+  workspaceId    String
+  pageId         String
+  psid           String
+  name           String?
+  profilePic     String?       @db.Text
+  status         ChatStatus    @default(BOT_ACTIVE)
+  // The bot asked "connect you to a person?" and is waiting for the answer.
+  handoffOffered Boolean       @default(false)
+  lastActivity   DateTime      @default(now())
+  workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  page           ConnectedPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  messages       Message[]
+
+  @@unique([pageId, psid])
+  @@index([workspaceId])
+}
+
+model Message {
+  id            String      @id @default(uuid())
+  sessionId     String
+  mid           String?     @unique
+  sender        SenderType
+  text          String      @db.Text
+  attachmentUrl String?     @db.Text
+  createdAt     DateTime    @default(now())
+  session       ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}

@@ -1,0 +1,151 @@
+.legal-page {
+  min-height: 100vh;
+  padding: 2.5rem 0 6rem;
+  background: var(--bg);
+  position: relative;
+  z-index: 2;
+}
+
+.legal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 3.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.legal-body {
+  max-width: 760px;
+  margin: 3.5rem auto 0;
+}
+
+.legal-tag {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.legal-title {
+  font-family: var(--serif);
+  font-size: clamp(2.2rem, 4vw, 3.2rem);
+  color: #ffffff;
+  margin: 0 0 0.5rem 0;
+}
+
+.legal-updated {
+  font-size: 0.88rem;
+  color: var(--muted-2);
+  margin-bottom: 2.5rem;
+}
+
+.legal-section {
+  margin-bottom: 2.5rem;
+}
+
+.legal-section h2 {
+  font-family: var(--sans);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0 0 0.85rem 0;
+}
+
+.legal-section p {
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.7;
+  margin-bottom: 1rem;
+}
+
+.legal-section ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.legal-section li {
+  color: var(--muted);
+  font-size: 0.93rem;
+  line-height: 1.65;
+  margin-bottom: 0.5rem;
+}
+
+.legal-section strong,
+.legal-section code {
+  color: #ffffff;
+}
+
+.legal-section a {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legal-section code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.88rem;
+}
+
+.legal-highlight-box {
+  background: rgba(168, 85, 247, 0.06);
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 2.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.legal-highlight-box strong {
+  color: #ffffff;
+}
+
+/* Auth Page Extra Links */
+.auth-legal-links {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.auth-legal-links a {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.8rem;
+  transition: color 0.2s ease;
+}
+
+.auth-legal-links a:hover {
+  color: #ffffff;
+}
+
+.auth-legal-links span {
+  color: rgba(255, 255, 255, 0.2);
+  font-size: 0.8rem;
+}
+
+.auth-disclaimer {
+  font-size: 0.78rem;
+  color: var(--muted-2);
+  text-align: center;
+  line-height: 1.45;
+  margin: 1.25rem 0 0;
+}
+
+.auth-disclaimer a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-disclaimer a:hover {
+  color: #ffffff;
+}
