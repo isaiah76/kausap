@@ -10,9 +10,8 @@ const prisma = vi.hoisted(() => {
   return p;
 });
 vi.mock("../lib/prisma.js", () => ({ prisma }));
-process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
 
-import { applyProPayment, checkRefundEligibility } from "../lib/stripe.js";
+import { stripe, applyProPayment, checkRefundEligibility } from "../lib/stripe.js";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -64,5 +63,17 @@ describe("checkRefundEligibility", () => {
       messagesUsed: 0,
     });
     expect((await checkRefundEligibility("w1")).eligible).toBe(false);
+  });
+});
+
+describe("stripe client", () => {
+  it("throws when STRIPE_SECRET_KEY is unset on access", () => {
+    const prev = process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    try {
+      expect(() => stripe.refunds).toThrow("STRIPE_SECRET_KEY is not configured.");
+    } finally {
+      if (prev !== undefined) process.env.STRIPE_SECRET_KEY = prev;
+    }
   });
 });
