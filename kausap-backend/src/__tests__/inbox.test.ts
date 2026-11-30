@@ -72,3 +72,31 @@ describe("inbox paging", () => {
     expect(prisma.chatSession.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe("inbox image upload errors", () => {
+  it("returns 400 JSON for unsupported MIME types", async () => {
+    const form = new FormData();
+    form.append("image", new Blob(["hello"], { type: "text/plain" }), "note.txt");
+
+    const res = await fetch(`${base}/sessions/s1/reply`, { method: "POST", body: form });
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const body = await res.json();
+    expect(body.error).toMatch(/JPG, PNG, GIF or WebP/);
+  });
+
+  it("returns 400 JSON for images larger than 5MB", async () => {
+    const form = new FormData();
+    form.append(
+      "image",
+      new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }),
+      "huge.png",
+    );
+
+    const res = await fetch(`${base}/sessions/s1/reply`, { method: "POST", body: form });
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const body = await res.json();
+    expect(body.error).toMatch(/5MB/);
+  });
+});

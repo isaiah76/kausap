@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
 import crypto from "crypto";
 import path from "path";
@@ -51,6 +51,19 @@ const imageUpload = multer({
     }
   },
 });
+
+// Multer errors (wrong type, >5MB) become JSON the dashboard can show.
+const uploadImage = (req: Request, res: Response, next: NextFunction) =>
+  imageUpload.single("image")(req, res, (err: unknown) => {
+    if (!err) return next();
+    const message =
+      err instanceof multer.MulterError
+        ? err.code === "LIMIT_FILE_SIZE"
+          ? "Image must be 5MB or smaller."
+          : err.message
+        : (err as Error).message;
+    res.status(400).json({ error: message });
+  });
 
 // Fetch all conversations for all pages connected to this workspace
 inboxRouter.get("/sessions", requireAuth, async (req: AuthRequest, res: Response): Promise<any> => {
@@ -189,7 +202,7 @@ inboxRouter.post(
   requireAuth,
   idempotent, // before multer, so a replay never writes a second image file
   agentReplyLimiter,
-  imageUpload.single("image"),
+  uploadImage,
   async (req: AuthRequest, res: Response): Promise<any> => {
     try {
       const { sessionId } = req.params as { sessionId: string };
