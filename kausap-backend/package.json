@@ -15,6 +15,7 @@
     "emails:duplicates": "tsx scripts/duplicate-emails.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@google/genai": "^2.21.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
@@ -31,6 +32,7 @@
     "mammoth": "^1.13.0",
     "multer": "^2.3.0",
     "nodemailer": "^7.0.13",
+    "openai": "^7.65.0",
     "pg": "^8.23.0",
     "prisma": "^7.10.0",
     "socket.io": "^4.8.3",
