@@ -55,18 +55,19 @@ const PRO_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
  * was already applied (Stripe retries webhooks) or the workspace is gone.
  */
 export async function applyProPayment(workspaceId: string, paymentIntentId: string) {
-  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId } });
-  if (!workspace) return false;
-
-  const now = new Date();
-  const currentExpiry =
-    workspace.proExpiresAt && workspace.proExpiresAt > now ? workspace.proExpiresAt : now;
-
   try {
-    // Recording the payment and granting the days succeed or fail together.
-    await prisma.$transaction([
-      prisma.processedPayment.create({ data: { paymentIntentId, workspaceId } }),
-      prisma.workspace.update({
+    return await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ proExpiresAt: Date | null }[]>`
+        SELECT "proExpiresAt" FROM "Workspace" WHERE "id" = ${workspaceId} FOR UPDATE
+      `;
+      if (rows.length === 0) return false;
+
+      const now = new Date();
+      const existingExpiry = rows[0].proExpiresAt;
+      const currentExpiry = existingExpiry && existingExpiry > now ? existingExpiry : now;
+
+      await tx.processedPayment.create({ data: { paymentIntentId, workspaceId } });
+      await tx.workspace.update({
         where: { id: workspaceId },
         data: {
           plan: "PRO",
@@ -74,10 +75,11 @@ export async function applyProPayment(workspaceId: string, paymentIntentId: stri
           lastPaymentId: paymentIntentId,
           lastPaymentDate: now,
           messagesUsed: 0,
+          cycleStartDate: now,
         },
-      }),
-    ]);
-    return true;
+      });
+      return true;
+    });
   } catch (err: any) {
     if (err?.code === "P2002") return false; // payment id already recorded
     throw err;
