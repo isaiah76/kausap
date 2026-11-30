@@ -9,7 +9,7 @@ import { nextSessionState } from "../lib/handoff.js";
 import { emitToPageAndWorkspace } from "../lib/socket.js";
 import { consumeAiMessage, refundAiMessage, PLAN_CONFIG } from "../lib/limits.js";
 
-interface MetaMessageJob {
+export interface MetaMessageJob {
   pageId: string;
   senderPsid: string;
   messageId: string;
@@ -17,44 +17,43 @@ interface MetaMessageJob {
   attachmentUrl?: string | null;
 }
 
-export const metaWorker = new Worker<MetaMessageJob>(
-  "meta-messages",
-  async (job: Job<MetaMessageJob>) => {
-    const { pageId, senderPsid, messageId, text, attachmentUrl } = job.data;
+export async function processMetaMessageJob(job: Job<MetaMessageJob>) {
+  const { pageId, senderPsid, messageId, text, attachmentUrl } = job.data;
 
-    // Quota is taken before generating; it is given back if the customer never
-    // got a reply, so BullMQ retries don't burn it.
-    let workspaceIdForRefund: string | null = null;
-    let replySent = false;
+  // Quota is taken before generating; it is given back if the customer never
+  // got a reply, so BullMQ retries don't burn it.
+  let workspaceIdForRefund: string | null = null;
+  let replySent = false;
 
-    try {
-      const page = await prisma.connectedPage.findUnique({
-        where: { pageId },
-        include: { workspace: true },
-      });
+  try {
+    const page = await prisma.connectedPage.findUnique({
+      where: { pageId },
+      include: { workspace: true },
+    });
 
-      if (!page) {
-        console.warn(`[Worker] ConnectedPage not found for Meta Page ID: ${pageId}`);
-        return;
-      }
+    if (!page) {
+      console.warn(`[Worker] ConnectedPage not found for Meta Page ID: ${pageId}`);
+      return;
+    }
 
-      const workspace = page.workspace;
+    const workspace = page.workspace;
 
-      let session = await prisma.chatSession.findUnique({
-        where: {
-          pageId_psid: {
-            pageId: page.id,
-            psid: senderPsid,
-          },
+    let session = await prisma.chatSession.findUnique({
+      where: {
+        pageId_psid: {
+          pageId: page.id,
+          psid: senderPsid,
         },
-      });
+      },
+    });
 
-      if (!session) {
-        const profile = await getUserProfile(decryptSecret(page.accessToken), senderPsid);
-        const fullName = profile
-          ? [profile.first_name, profile.last_name].filter(Boolean).join(" ")
-          : null;
+    if (!session) {
+      const profile = await getUserProfile(decryptSecret(page.accessToken), senderPsid);
+      const fullName = profile
+        ? [profile.first_name, profile.last_name].filter(Boolean).join(" ")
+        : null;
 
+      try {
         session = await prisma.chatSession.create({
           data: {
             workspaceId: page.workspaceId,
@@ -64,7 +63,14 @@ export const metaWorker = new Worker<MetaMessageJob>(
             profilePic: profile?.profile_pic || null,
           },
         });
+      } catch (createErr: any) {
+        if (createErr?.code !== "P2002") throw createErr;
+        session = await prisma.chatSession.findUnique({
+          where: { pageId_psid: { pageId: page.id, psid: senderPsid } },
+        });
+        if (!session) throw createErr;
       }
+    }
 
       // Idempotency: look up by Meta's message id instead of gating on it.
       // If this exact event was already recorded (e.g. a retry after a
@@ -240,6 +246,10 @@ export const metaWorker = new Worker<MetaMessageJob>(
       // unanswered with no retry and no alert.
       throw err;
     }
-  },
+}
+
+export const metaWorker = new Worker<MetaMessageJob>(
+  "meta-messages",
+  processMetaMessageJob,
   { connection: redisConnection, concurrency: 5 },
 );
