@@ -22,8 +22,7 @@ function getKey(): Buffer | null {
 
 export function encryptSecret(plain: string): string {
   const key = getKey();
-  // shortcut: without a key (development only) secrets stay plaintext; production refuses to start.
-  if (!key) return plain;
+  if (!key) return plain; // dev fallback; production refuses to start via getKey()
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
@@ -42,7 +41,10 @@ export function decryptSecret(stored: string): string {
 
 /** Idempotent startup pass: encrypts any Page token still stored as plaintext. */
 export async function encryptLegacyPageTokens() {
-  if (!getKey()) return;
+  if (!getKey()) {
+    console.warn("TOKEN_ENCRYPTION_KEY is unset: Page tokens are stored in plaintext (dev only).");
+    return;
+  }
   const pages = await prisma.connectedPage.findMany({
     where: { NOT: { accessToken: { startsWith: PREFIX } } },
     select: { id: true, accessToken: true },
