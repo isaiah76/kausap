@@ -1108,11 +1108,6 @@
     width: 100%;
     gap: 0.4rem;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .dash-settings-nav-list::-webkit-scrollbar {
-    display: none;
   }
 
   .dash-settings-nav-list .dash-nav-btn {
