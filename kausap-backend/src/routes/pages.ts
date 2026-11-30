@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import { requireAuth, requireOwner, AuthRequest } from "../middleware/auth.js";
 import { prisma } from "../lib/prisma.js";
-import { PLAN_CONFIG } from "../lib/limits.js";
+import { PLAN_CONFIG, getActiveWorkspacePlan } from "../lib/limits.js";
 import { exchangeForLongLivedToken, isTokenForThisApp, verifyPageToken, subscribePage, savePage } from "../lib/meta.js";
 import { idempotent } from "../middleware/idempotency.js";
 
@@ -83,11 +83,17 @@ pageRouter.post("/connect", requireAuth, requireOwner, idempotent, async (req: A
       return res.status(400).json({ error: "pageId, pageName, and accessToken are required" });
     }
 
-    const workspace = await prisma.workspace.findUnique({
-      where: { id: workspaceId },
-    });
+    let plan: keyof typeof PLAN_CONFIG;
+    try {
+      ({ plan } = await getActiveWorkspacePlan(workspaceId));
+    } catch {
+      return res.status(403).json({
+        error: "Connecting Facebook pages requires a Pro plan upgrade.",
+        code: "UPGRADE_REQUIRED",
+      });
+    }
 
-    if (!workspace || !PLAN_CONFIG[workspace.plan].allowSocialConnections) {
+    if (!PLAN_CONFIG[plan].allowSocialConnections) {
       return res.status(403).json({
         error: "Connecting Facebook pages requires a Pro plan upgrade.",
         code: "UPGRADE_REQUIRED",
